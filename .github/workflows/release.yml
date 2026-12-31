@@ -46,6 +46,7 @@ jobs:
     permissions:
       contents: write
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: Windows
@@ -77,6 +78,7 @@ jobs:
       - run: npm test
 
       - name: Build
+        id: build
         run: npx electron-builder ${{ matrix.args }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false # no paid certificate; the Mac app is signed ad hoc (build.mac.identity "-")
@@ -93,13 +95,21 @@ jobs:
           node test/app-check.js "" "$APP"
           node test/scan-check.js "" "$APP"
           node test/login-check.js "" "$APP"
+
+      - name: Every screen fits in every window size
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          APP: ${{ matrix.app }}
+        run: |
           node test/fit-check.js "" "$APP"
+          node test/fit-check.js "" "$APP" options
 
       - name: Update an old version to this one
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node test/update-check.js
 
       - name: Add the files to the draft
-        if: needs.draft.result == 'success'
+        if: ${{ success() && needs.draft.result == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

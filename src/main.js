@@ -317,7 +317,7 @@ function keepWindow() {
 function createWindow() {
   const last = lastWindow();
   win = new BrowserWindow({
-    ...last.bounds, minWidth: 780, minHeight: 520, backgroundColor: '#15181B', show: false, title: 'PTZ Dashboard',
+    ...last.bounds, minWidth: 780, minHeight: 520, backgroundColor: '#15181B', show: false, title: 'PTZ Dashboard', enableLargerThanScreen: UNSEEN, // the check also tries sizes that a small Mac screen does not have
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
   });
   if (UNSEEN) { win.setSkipTaskbar(true); win.setOpacity(0); win.setIgnoreMouseEvents(true); } else if (last.maximized) win.maximize();
