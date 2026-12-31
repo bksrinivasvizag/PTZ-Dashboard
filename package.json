@@ -1,0 +1,102 @@
+{
+  "name": "ptz-dashboard",
+  "productName": "PTZ Dashboard",
+  "version": "0.6.0",
+  "description": "View and control Canon PTZ cameras, grouped by hall",
+  "author": "PTZ Dashboard",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "test:app": "node test/app-check.js && node test/scan-check.js && node test/login-check.js && node test/fit-check.js && node test/fit-check.js \"\" \"\" narrow && node test/fit-check.js \"\" \"\" widest && node test/fit-check.js \"\" \"\" hidden && node test/fit-check.js \"\" \"\" options && node test/fit-check.js \"\" \"\" options,widest && node test/fit-check.js \"\" \"\" layouts && node test/fit-check.js \"\" \"\" layouts,widest",
+    "fake-cameras": "node test/fake-camera.js",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "bonjour-service": "^1.4.4",
+    "electron-updater": "^6.8.11",
+    "htm": "^3.1.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "build": {
+    "appId": "org.ptzdashboard.app",
+    "productName": "PTZ Dashboard",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/@fontsource/**/*.woff",
+      "!node_modules/@fontsource/**/*{italic,vietnamese}*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "PTZ-Dashboard-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "PTZ-Dashboard-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "PTZ Dashboard connects to the cameras on your local network.",
+        "NSBonjourServices": [
+          "_http._tcp"
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true,
+          "NSAllowsArbitraryLoads": true
+        }
+      }
+    },
+    "afterPack": "build/mac-id.js",
+    "publish": {
+      "provider": "github",
+      "owner": "bksrinivasvizag",
+      "repo": "PTZ-Dashboard",
+      "releaseType": "release"
+    }
+  },
+  "homepage": "https://github.com/bksrinivasvizag/PTZ-Dashboard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bksrinivasvizag/PTZ-Dashboard.git"
+  }
+}

@@ -1,0 +1,118 @@
+# Tests and builds PTZ Dashboard on GitHub's computers, and publishes it on the Releases page.
+#
+#   Push a tag like v0.6.0 (the same number as in package.json)  -> tests, builds and publishes that version.
+#   Actions tab -> "Release" -> Run workflow                     -> only tests and builds.
+#
+# The release stays a draft until both builds have passed every check and added their files. So the installed apps never
+# find a version that is not complete. No secrets are needed: the built-in token publishes to this same repository.
+# The actions are pinned to exact commits, and the packages come from package-lock.json (npm ci).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  draft:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then echo "::error::The tag is $TAG, but package.json says $VERSION"; exit 1; fi
+          sed "s/{version}/$VERSION/g" release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "PTZ Dashboard $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  build:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: --win --x64
+            app: dist/win-unpacked/PTZ Dashboard.exe
+            files: dist/PTZ-Dashboard-Setup-*.exe dist/PTZ-Dashboard-Setup-*.exe.blockmap dist/latest.yml
+          - name: Mac
+            os: macos-latest
+            args: --mac
+            app: dist/mac-arm64/PTZ Dashboard.app/Contents/MacOS/PTZ Dashboard
+            files: dist/PTZ-Dashboard-*.dmg dist/PTZ-Dashboard-*.zip dist/latest-mac.yml
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Build
+        run: npx electron-builder ${{ matrix.args }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false # no paid certificate; the Mac app is signed ad hoc (build.mac.identity "-")
+
+      # Without a valid signature on the whole app, a Mac calls a downloaded copy "damaged" instead of offering "Open Anyway".
+      - name: Check the signature of the Mac apps
+        if: runner.os == 'macOS'
+        run: for app in dist/mac*/*.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
+
+      - name: Use the built app with simulated cameras
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          node test/app-check.js "" "$APP"
+          node test/scan-check.js "" "$APP"
+          node test/login-check.js "" "$APP"
+          node test/fit-check.js "" "$APP"
+
+      - name: Update an old version to this one
+        run: node test/update-check.js
+
+      - name: Add the files to the draft
+        if: needs.draft.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" ${{ matrix.files }} --clobber
+
+  publish:
+    needs: [draft, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false --latest

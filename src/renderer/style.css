@@ -1,0 +1,241 @@
+:root {
+  color-scheme: dark;
+  --ground: #15181b; --panel: #1d2125; --raised: #2f363c; --line: #59636c;
+  --text: #eceef0; --soft: #a9b1b9; --mark: #f5b83d; --on-mark: #1b1505; --mode: #4b555e; --good: #6fd3b0; --bad: #ffb4a3;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.3 Barlow, 'Nirmala UI', 'Kohinoor Telugu', system-ui, sans-serif; user-select: none; }
+button, input, select { font: inherit; color: inherit; }
+button { min-height: 30px; border: 0; border-radius: 6px; background: var(--raised); font-weight: 500; cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(1.14); }
+button:disabled, input:disabled { opacity: .42; cursor: not-allowed; }
+:is(button, input, select):focus-visible { outline: 2px solid #ffd27a; outline-offset: 1px; }
+h1, h2, p { margin: 0; }
+h1 { font: 600 22px/1.2 'Barlow Semi Condensed', Barlow, 'Nirmala UI', sans-serif; }
+h2 { font-size: 14px; font-weight: 600; }
+input[type=range] { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--mark); }
+input:is([type=text], [type=password]) { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); user-select: text; }
+.soft { color: var(--soft); }
+.num { font-variant-numeric: tabular-nums; }
+.outline { border: 1px solid var(--line); background: transparent; font-weight: 600; padding: 0 12px; }
+.main-action { background: var(--mark); color: var(--on-mark); font-weight: 600; padding: 0 18px; }
+.on { background: var(--mark); color: var(--on-mark); }
+
+.shell { height: 100%; display: flex; }
+nav { flex: none; width: 190px; max-width: max(190px, 100vw - 540px); padding: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
+.app-name { flex: none; padding: 4px 8px; font: 600 17px/1.2 'Barlow Semi Condensed', Barlow, sans-serif; white-space: nowrap; overflow: hidden; }
+/* The bar beside the side panel: drag it for another width. The arrow hides the panel, and brings it back. */
+.edge { flex: none; width: 8px; position: relative; z-index: 3; }
+.edge.alone { width: 10px; }
+.grab { position: absolute; inset: 0; cursor: col-resize; touch-action: none; }
+.grab::after { content: ''; position: absolute; inset: 0 2px; border-radius: 2px; background: var(--mark); opacity: 0; transition: opacity .15s; }
+.edge:not(:has(button:hover)) .grab:hover::after, .dragging .grab::after, .grab:focus-visible::after { opacity: 1; }
+.grab:focus-visible { outline: 0; }
+.edge button { position: absolute; left: 50%; top: 50%; width: 16px; height: 38px; min-height: 0; padding: 0; transform: translate(-50%, -50%); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--soft); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.edge.alone button { left: -1px; transform: translateY(-50%); height: 48px; border-radius: 0 8px 8px 0; }
+.edge button:hover { border-color: var(--mark); color: var(--mark); filter: none; }
+.edge button svg { width: 18px; height: 18px; }
+.halls { flex: 1 1 0; zoom: var(--s, 1); min-height: 80px; margin: -2px; padding: 2px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+nav .row { width: 100%; padding: 0 8px; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; }
+nav .row:hover:not(.on) { background: #272c31; filter: none; }
+nav .row.on { background: var(--mark); }
+nav .row.below { box-shadow: inset 0 0 0 2px var(--mark); }
+nav .hall { font-weight: 600; justify-content: space-between; }
+nav .cam { padding-left: 14px; flex: 1; min-width: 0; }
+nav .cam-line { display: flex; gap: 2px; }
+nav .cam-line .step { flex: none; min-width: 26px; padding: 0; font-size: 16px; }
+.clip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--good); background: var(--good); }
+.dot.off { border-color: var(--bad); background: transparent; }
+.dot.wait { border-color: var(--soft); background: transparent; }
+.on .dot { border-color: var(--on-mark); } .on .dot:not(.off, .wait) { background: var(--on-mark); }
+.target { border-radius: 6px; outline: 2px dashed var(--line); outline-offset: 1px; }
+.target.over { outline: 2px solid var(--mark); background: rgba(245, 184, 61, .16); }
+.new-hall { flex: none; min-height: 34px; display: grid; place-items: center; color: var(--soft); font-weight: 600; }
+/* Many halls or cameras for the height: rows closer together, then only the cameras of the open hall. */
+.close .halls { gap: 2px; }
+.close .halls :is(.row, .step) { min-height: 24px; }
+.short .halls > div:not(.here) .cam-line { display: none; }
+.short .halls { gap: 0; }
+.fresh { flex: 0 1 auto; zoom: var(--s, 1); min-height: 72px; max-height: 45%; margin: 0 -2px; padding: 6px 2px 2px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--raised); overflow-y: auto; }
+.fresh-head { padding: 0 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.fresh-cam { flex: none; width: 100%; min-height: 40px; padding: 0 8px 0 4px; display: flex; align-items: center; gap: 4px; line-height: 1.2; text-align: left; cursor: grab; }
+.fresh-cam svg { flex: none; color: var(--soft); }
+.fresh-cam .clip { display: block; }
+.fresh-cam b { font-weight: 600; }
+.fresh-cam .soft, .fresh-head .soft, .scan .soft { font-size: 12px; font-weight: 400; }
+.fresh-cam.dragged { opacity: .45; }
+.scan { flex: none; display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.scan-line { display: flex; gap: 6px; }
+.scan-line button { flex: 1; padding: 0 6px; }
+.narrow .scan-line { flex-direction: column; gap: 4px; }
+.narrow .scan-line button { flex: none; }
+.nav-foot { flex: none; display: flex; gap: 6px; }
+.nav-foot button { flex: 1; padding: 0 4px; }
+
+/* The side panel made narrow: every name on at most two lines. */
+.narrow { padding: 8px 5px; }
+.narrow :is(.hall .num, .state, .scan .soft) { display: none; }
+.narrow .row { padding: 2px 4px; font-size: 12px; line-height: 1.15; }
+.narrow .halls .row { min-height: 32px; }
+.narrow.close .halls .row { min-height: 28px; }
+.narrow .hall { justify-content: center; text-align: center; }
+.narrow .cam { gap: 4px; }
+.narrow .cam .dot { width: 7px; height: 7px; }
+.narrow .row .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.narrow.short .halls .row { min-height: 19px; padding: 1px 4px; }
+.narrow.short .row .clip { -webkit-line-clamp: 1; }
+.narrow .nav-foot { gap: 4px; }
+.narrow .nav-foot button { padding: 0; font-size: 13px; }
+.news { flex: none; padding: 0; border-color: var(--mark); color: var(--mark); }
+
+main { flex: 1; min-width: 0; padding: 8px 8px 8px 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; container-type: inline-size; }
+.notice { flex: none; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--mark); background: var(--panel); }
+header { flex: none; min-height: 32px; display: flex; align-items: center; gap: 10px; }
+header > * { flex: none; }
+.push { margin-left: auto; }
+header h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brief { display: none; }
+@container (max-width: 900px) { header .about { display: none; } }
+@container (max-width: 660px) { header:not(.desk-head) { gap: 6px; } header:not(.desk-head) .long { display: none; } header:not(.desk-head) .brief { display: inline; } header .outline { padding: 0 9px; } }
+@container (max-width: 860px) { .desk-head { gap: 6px; } .desk-head .long { display: none; } .desk-head .brief { display: inline; } }
+.modes { display: flex; padding: 2px; border-radius: 8px; background: var(--panel); }
+.modes button { flex: 1 1 auto; min-height: 28px; padding: 0 10px; background: transparent; color: #c9cfd5; font-weight: 600; white-space: nowrap; }
+.modes button[aria-pressed=true] { background: var(--mode); color: #fff; }
+
+/* The Layout button and its choices. */
+.menu-box { position: relative; }
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 4; width: 210px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: #23282d; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 2px; }
+.menu button { min-height: 40px; padding: 0 8px; display: flex; align-items: center; gap: 12px; background: transparent; text-align: left; line-height: 1.2; }
+.menu button.on { background: var(--mark); }
+.menu button:hover:not(.on) { background: var(--raised); }
+.menu svg { flex: none; }
+.menu b { display: block; font-weight: 600; }
+.note { font-size: 12px; font-weight: 400; opacity: .8; }
+
+/* The pictures of a hall: all on one screen, with the name and presets on one line. The columns are worked out in app.js. */
+.grid { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: max-content; gap: 6px; align-content: start; justify-content: center; }
+.tile { min-width: 0; border-radius: 8px; overflow: hidden; background: var(--panel); }
+.picture { position: relative; display: block; width: 100%; min-height: 0; aspect-ratio: 16 / 9; padding: 0; border-radius: 0; overflow: hidden; background: #0b0d0e; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.picture:is(button):hover { filter: none; }
+.picture { container-type: size; }
+.message { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: #101214; }
+.message > .soft { max-width: 460px; }
+.message strong { font-size: 16px; font-weight: 600; }
+@container (max-height: 190px) { .message { padding: 4px; gap: 4px; font-size: 13px; line-height: 1.15; } .message strong { font-size: 13px; } .message .soft { display: none; } .message button { min-height: 26px; padding: 0 8px; } }
+@container (max-width: 190px) { .message { font-size: 12px; } .message strong { font-size: 12px; } .message .line button + button { display: none; } }
+.tile-foot { height: 30px; padding: 0 4px 0 8px; display: flex; align-items: center; gap: 8px; }
+.tile-name { font-weight: 600; }
+.quick { flex: 2.4 1 0; min-width: 0; display: flex; gap: 4px; }
+.quick button { flex: 1 1 0; min-width: 0; min-height: 24px; max-height: 24px; padding: 0 4px; border-radius: 5px; font-size: 12.5px; line-height: 1.1; }
+:is(.quick, .presets) button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.quick button span { -webkit-line-clamp: 1; }
+.tile .badge { left: 6px; bottom: 6px; padding: 2px 6px; font-size: 12px; }
+.slim .tile-foot { height: 22px; }
+.slim :is(.quick, .badge) { display: none; }
+.between { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+
+/* With controls: pictures above, controls below. Their sizes are worked out in app.js. */
+.desk { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.desk > .strip + .controls { margin-top: 6px; }
+/* The bar between the pictures and the controls: drag it for other sizes. */
+.divide { flex: none; height: 8px; position: relative; cursor: row-resize; touch-action: none; }
+.divide::after { content: ''; position: absolute; left: 50%; top: 2px; width: 44px; height: 4px; border-radius: 2px; transform: translateX(-50%); background: var(--line); transition: width .15s; }
+.divide:is(:hover, .dragging, :focus-visible)::after { width: 100%; background: var(--mark); }
+.divide:focus-visible { outline: 0; }
+.strip { flex: none; display: grid; grid-auto-rows: max-content; align-content: start; justify-content: center; gap: 6px; }
+.shot { min-width: 0; border-radius: 7px; overflow: hidden; background: var(--panel); }
+.shot.picked { background: var(--mark); box-shadow: 0 0 0 2px var(--mark); }
+.one-large .picked { order: -1; grid-row: 1 / span var(--rows); }
+.shot-name { width: 100%; height: 22px; min-height: 0; padding: 0 8px; display: flex; align-items: center; border-radius: 0; background: transparent; font-size: 13px; font-weight: 600; text-align: left; }
+.shot-name:focus-visible { outline-offset: -3px; }
+.picked .shot-name { color: var(--on-mark); }
+.lone { min-width: 0; }
+.lone .picture { border-radius: 8px; }
+.badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 5px; background: rgba(12, 14, 16, .82); font-size: 13px; font-weight: 500; }
+.corner { position: absolute; right: 8px; bottom: 8px; min-height: 26px; padding: 0 10px; background: rgba(12, 14, 16, .82); font-size: 13px; }
+
+/* The controls: one line of settings, and below it movement and presets. */
+.controls { flex: none; zoom: var(--s, 1); }
+.inner { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.bar button { min-height: 40px; padding: 2px 2px 3px; line-height: 1.2; white-space: nowrap; overflow: hidden; }
+.bar small { display: block; font-size: 12px; font-weight: 500; color: var(--soft); }
+.bar b { display: block; font-size: 15px; font-weight: 600; }
+.bar .open { background: var(--mode); box-shadow: inset 0 0 0 2px var(--mark); }
+.lower { display: grid; grid-template-columns: minmax(448px, 9fr) minmax(252px, 11fr); gap: 6px; }
+.panel { min-width: 0; padding: 7px 10px 8px; border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 5px; }
+.move { flex: 1; min-height: 0; display: flex; gap: 12px; }
+/* The arrows fill the height of the box. Their width is worked out in app.js. */
+.pad { flex: none; width: var(--pad, 124px); min-height: 124px; display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 4px; }
+.pad button { min-height: 0; padding: 0; display: grid; place-items: center; touch-action: none; }
+.pad svg { width: 60%; height: auto; max-height: 76%; }
+.pad button:active, .hold:active { background: var(--mark); color: var(--on-mark); }
+.move-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+.move-side :is(.step, .gear, .speeds button) { min-height: 26px; }
+.move-side input { height: 26px; }
+.rule { padding: 5px 0; border: 1px solid var(--raised); border-width: 1px 0; }
+.line { min-width: 0; display: flex; align-items: center; gap: 5px; }
+.name { flex: none; width: 66px; font-size: 12.5px; white-space: nowrap; }
+.speeds { flex: 1; min-width: 0; display: flex; gap: 4px; }
+.speeds button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: 12.5px; white-space: nowrap; }
+.gear { flex: none; width: 24px; min-height: 28px; padding: 0; display: grid; place-items: center; background: transparent; color: var(--soft); }
+.gear[aria-expanded=true] { background: var(--mark); color: var(--on-mark); }
+.step { flex: none; min-width: 30px; min-height: 28px; padding: 0 6px; font-size: 17px; line-height: 1; touch-action: none; }
+.step.word { min-width: 52px; font-size: 13px; }
+.link { min-height: 24px; margin: -3px 0; padding: 0 4px; background: transparent; color: var(--mark); font-weight: 600; white-space: nowrap; }
+/* The list of presets is the only thing that scrolls, and only when there are more than fit. */
+.slot { min-width: 0; position: relative; display: grid; }
+.presets { flex: 1 1 0; min-height: max(100px, var(--presets, 0px)); margin: -2px -6px -2px -2px; padding: 2px 6px 2px 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: 28px; align-content: start; gap: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8b959e transparent; }
+.presets button { min-width: 0; min-height: 0; padding: 0 4px; border-radius: 5px; font-size: 13px; line-height: 1.05; }
+/* The options of one setting, over the presets. */
+.covered > :first-child { visibility: hidden; }
+.options { position: absolute; inset: 0; background: #262c31; box-shadow: inset 0 0 0 1px var(--line); }
+.options .between { align-items: center; }
+.options .between .clip { text-align: left; font-size: 13px; }
+.options h2 { white-space: nowrap; }
+.shut { font-size: 15px; }
+.choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.choices button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: 13px; white-space: nowrap; }
+.value { flex: none; min-width: 58px; font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 2px 18px; }
+.pairs > div { min-width: 0; display: flex; align-items: center; }
+.pairs .name { width: 62px; }
+.pairs .line { flex: 1; }
+.pairs :is(.step, input) { height: 24px; min-height: 24px; }
+.pairs .value { min-width: 48px; font-size: 13px; }
+.meter { flex: 1; min-width: 44px; height: 6px; border-radius: 3px; background: var(--ground); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--mark); }
+.canon { flex: 1; min-height: 200px; position: relative; border-radius: 8px; overflow: hidden; background: #101214; }
+
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.empty p { max-width: 420px; font-size: 15px; }
+.cover { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: hidden; background: rgba(8, 10, 12, .72); }
+.dialog { width: 460px; zoom: var(--s, 1); padding: 16px 18px; border-radius: 10px; background: #23282d; display: flex; flex-direction: column; gap: 12px; }
+.dialog h2 { font: 600 21px/1.1 'Barlow Semi Condensed', Barlow, sans-serif; }
+.dialog label, .label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.dialog label input { font-weight: 400; }
+.dialog select { width: 100%; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); font-weight: 400; font-size: 14px; }
+.choose { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.dialog.wide { width: 720px; }
+.wide .founds { display: grid; grid-template-columns: 1fr 1fr; }
+.wide .founds > span { grid-column: 1 / -1; }
+.dialog fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dialog legend { padding: 0 0 2px; color: var(--soft); font-weight: 600; }
+.dialog .check { min-height: 32px; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; line-height: 1.15; cursor: pointer; }
+.check input { flex: none; width: 18px; height: 18px; margin: 0 0 0 2px; accent-color: var(--mark); }
+.check .note { display: block; }
+.dialog > fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.found { width: 100%; min-height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.found b { color: var(--mark); font-weight: 600; }
+.picks { display: flex; flex-wrap: wrap; gap: 5px; }
+.picks button { padding: 0 12px; font-weight: 600; }
+.error { min-height: 18px; color: var(--bad); }
+.dialog select { padding: 0 6px; font-weight: 400; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.actions button { min-height: 34px; }
+.actions .away { margin-right: auto; color: var(--bad); }
+.toast { position: fixed; left: 50%; bottom: 14px; z-index: 6; transform: translateX(-50%); max-width: 80vw; padding: 9px 14px; border-radius: 7px; background: var(--text); color: var(--ground); font-weight: 600; }
