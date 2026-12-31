@@ -24,7 +24,9 @@ input:is([type=text], [type=password]) { width: 100%; height: 36px; padding: 0 1
 
 .shell { height: 100%; display: flex; }
 nav { flex: none; width: 190px; max-width: max(190px, 100vw - 540px); padding: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
-.app-name { flex: none; padding: 4px 8px; font: 600 17px/1.2 'Barlow Semi Condensed', Barlow, sans-serif; white-space: nowrap; overflow: hidden; }
+.app-name { flex: none; min-height: 0; padding: 4px 8px; display: flex; align-items: baseline; justify-content: space-between; background: transparent; font: 600 17px/1.2 'Barlow Semi Condensed', Barlow, sans-serif; text-align: left; white-space: nowrap; overflow: hidden; }
+.app-name .num { color: var(--soft); font-size: 13px; font-weight: 500; }
+.app-name:hover { background: #272c31; filter: none; }
 /* The bar beside the side panel: drag it for another width. The arrow hides the panel, and brings it back. */
 .edge { flex: none; width: 8px; position: relative; z-index: 3; }
 .edge.alone { width: 10px; }

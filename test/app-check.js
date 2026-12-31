@@ -442,21 +442,22 @@ const shots = process.argv[2];
     assert.deepEqual(side, { halls: true, foot: true, wide: false });
     await shot('small');
   });
-  await step('new versions: found by itself, or asked for in the menu', async () => {
-    const toast = (t) => page.locator('.toast', { hasText: t }).waitFor();
-    const offer = button('Update to version 9.9.9');
-    await setUpdate(null); await menu('Check for a new version'); await toast('This is the newest version');
-    await setUpdate(false); await menu('Check for a new version'); await toast('did not work');
-    await until('toast gone', async () => (await page.locator('.toast').count()) === 0, 8000);
+  await step('new versions: found by itself, or asked for', async () => {
+    const says = (x) => dialog.getByText(x).waitFor(); const offer = button('Update to version 9.9.9'); const closed = () => until('closed', async () => (await dialog.count()) === 0);
+    const auto = dialog.getByRole('checkbox', { name: /Install new versions automatically/ });
+    await setUpdate(null); await page.locator('.app-name').click(); await dialog.waitFor(); await button('Check now', dialog).click(); await says('This is the newest version.'); await shot('updates');
+    await setUpdate(false); await button('Check now', dialog).click(); await says(/did not work/);
+    assert.equal(await auto.isChecked(), true); await auto.click(); await until('off', async () => !(await auto.isChecked()));
+    assert.equal(await menu('Install new versions automatically'), true, 'the menu shows the same choice, and a click there turns it on again'); await until('on', () => auto.isChecked());
+    await button('Close', dialog).click(); await closed();
     await setUpdate('9.9.9'); await findUpdate(); await offer.waitFor();
-    assert.equal(await page.locator('.toast').count() + await dialog.count(), 0, 'nothing gets in the way');
+    assert.equal(await page.locator('.toast', { hasText: /version/i }).count() + await dialog.count(), 0, 'nothing gets in the way');
     await shot('update');
-    await offer.click(); await dialog.getByText('Restart now').first().waitFor(); await shot('update-ask'); await button('Later', dialog).click();
-    await menu('Check for a new version'); await dialog.waitFor(); await page.keyboard.press('Escape'); await until('closed', async () => (await dialog.count()) === 0);
+    await offer.click(); await says(/Version 9.9.9 is ready/); await shot('update-ask'); await button('Later', dialog).click(); await closed();
+    await menu('Check for a new version'); await says(/Version 9.9.9 is ready/); await page.keyboard.press('Escape'); await closed();
     assert.deepEqual(await app.evaluate(() => globalThis.did), []);
     await offer.click(); await button('Restart now', dialog).click();
     await until('restart', () => app.evaluate(() => globalThis.did.join() === 'restart'));
-    assert.equal(await menu('Update automatically'), false); assert.equal(await menu('Update automatically'), true);
   });
   await step('closing the app while holding stops the camera', async () => {
     await page.mouse.move(...await box(button('Move left'))); await page.mouse.down();

@@ -15,8 +15,8 @@ The computer must be on the same network as the cameras, or be able to reach the
 
 From version 0.6.0 on, the app updates itself. It looks for a new version when it opens and every 4 hours, and downloads it in the background. It is installed when you close the app. The app never closes by itself.
 
+- The version number is at the top of the side panel, beside "PTZ Dashboard". Click it to turn automatic updates off or on, or to choose **Check now**. The **Help** menu has the same.
 - When a new version is ready, **Update** appears beside **Scan** in the side panel. It lets you restart at once.
-- **Help > Check for a new version** looks right away. **Help > Update automatically** turns this off and on.
 - On a Mac, the app must be in Applications, and the user who installed it must be the one who uses it. Otherwise **Update** opens the download page.
 
 ## Use

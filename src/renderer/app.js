@@ -255,7 +255,7 @@ class App extends Component {
     ptz.on('unlocking', (unlocking) => this.setState({ unlocking }));
     ptz.on('scan', (scan) => this.setScan(scan));
     ptz.on('update', (update) => this.setUpdate(update));
-    ptz.on('update-ask', this.askUpdate);
+    ptz.on('update-open', this.openUpdates);
     ptz.on('need-login', (id) => { if (!this.state.dialog && id === this.controlled()?.id) this.editCamera(id, 'This camera asks for a login.'); });
     ptz.on('canon-failed', () => this.setState({ canonFailed: true }));
     window.addEventListener('resize', this.placeCanon);
@@ -276,7 +276,7 @@ class App extends Component {
     if (active !== this.active) { this.active = active; ptz.call('camera:active', active); }
     if (['size', 'chosen', 'layouts', 'side', 'hidden', 'share', 'speeds'].some((k) => this.state[k] !== before[k])) { const { size, chosen, layouts, side, hidden, share, speeds } = this.state; localStorage.setItem(VIEW_KEY, JSON.stringify({ on: size === 'desk', chosen, layouts, side, hidden, share, speeds })); }
     // Only when a dialog opens. Doing this on every redraw would pull the cursor out of the box being typed in.
-    if (this.state.dialog && !before.dialog) document.querySelector('.dialog input')?.focus();
+    if (this.state.dialog && !before.dialog) document.querySelector(this.state.dialog.kind === 'update' ? '.dialog .outline' : '.dialog input')?.focus();
   }
 
   setConfig({ halls, cams }) {
@@ -298,15 +298,24 @@ class App extends Component {
   }
   /** A new version that waits for the user: downloaded, or only on the download page when this copy can't replace itself. */
   waiting() { const u = this.state.update; return u.status === 'ready' || (u.manual && u.next) ? u.next : null; }
-  setUpdate(u) {
-    this.setState({ update: u });
-    if (!u.asked) return; // found by itself: only the button in the side panel appears, nothing gets in the way
-    if (u.status === 'available' && u.manual) return this.askUpdate();
-    const text = { checking: 'Checking for a new version…', latest: `This is the newest version: ${u.version}.`, downloading: `Version ${u.next} is being downloaded. You can keep working.`, ready: `Version ${u.next} is ready. It is installed when you close the app.`, error: 'Getting the new version did not work. Is this computer connected to the internet?' }[u.status];
-    if (text) this.say(text, 6000);
+  updateText() {
+    const u = this.state.update;
+    if (this.waiting()) return u.manual ? `Version ${u.next} is out. This copy of the app can’t replace itself: download the new version and install it over this one. Your cameras and settings stay.` : `Version ${u.next} is ready. It is installed when you close the app.`;
+    return { checking: 'Checking for a new version…', latest: 'This is the newest version.', downloading: `Version ${u.next} is being downloaded. You can keep working.`, error: 'Getting the new version did not work. Is this computer connected to the internet?' }[u.status] || '';
   }
-  askUpdate = () => { if (!this.state.dialog) this.setState({ dialog: { kind: 'update', error: '' } }); };
-  takeUpdate = (e) => { e.preventDefault(); this.setState({ dialog: null }); this.call(this.state.update.manual ? 'update:page' : 'update:restart'); };
+  setUpdate(u) {
+    this.setState({ update: u }, () => {
+      // Found by itself: only the button in the side panel appears, nothing gets in the way.
+      if (u.asked && this.state.dialog?.kind !== 'update' && this.updateText()) this.say(this.updateText(), 6000);
+    });
+  }
+  openUpdates = () => { if (!this.state.dialog) this.setState({ dialog: { kind: 'update', error: '' } }); };
+  takeUpdate = (e) => {
+    e.preventDefault();
+    if (!this.waiting()) return this.call('update:check');
+    this.setState({ dialog: null });
+    this.call(this.state.update.manual ? 'update:page' : 'update:restart');
+  };
   say(toast, ms = 2600) { clearTimeout(this.toastTimer); this.setState({ toast }); this.toastTimer = setTimeout(() => this.setState({ toast: '' }), ms); }
   async call(name, ...args) {
     const r = await ptz.call(name, ...args);
@@ -550,7 +559,7 @@ class App extends Component {
     const next = this.waiting();
 
     return html`<${Fit} as="nav" label="Halls and cameras" cls=${narrow ? 'narrow' : ''} width=${side} layout=${layoutNav} content=${[s.halls.length, s.cams.length, fresh.length, here, s.editing, !!s.drag, narrow, next].join()}>
-      ${!narrow && html`<div class="app-name">PTZ Dashboard</div>`}
+      ${!narrow && html`<button type="button" class="app-name" title="Version and updates" onClick=${this.openUpdates}>PTZ Dashboard${!brief && html` <span class="num">${s.update.version}</span>`}</button>`}
       <div class="halls">
       <button type="button" class="row hall ${grid && s.hall === 'all' ? 'on' : ''}" aria-pressed=${grid && s.hall === 'all'} onClick=${() => this.openHall('all')}><span class="clip">All cameras</span></button>
       ${s.halls.map((h) => {
@@ -578,7 +587,7 @@ class App extends Component {
         ${fresh.map((f) => html`<button type="button" key=${f.address} class="fresh-cam ${s.drag === f.address ? 'dragged' : ''}" draggable="true" title="Drag onto a hall, or click to add"
           onDragStart=${(e) => this.dragStart(e, f)} onDragEnd=${this.dragEnd} onClick=${() => this.startAdding(f)}><${Icon} path=${GRIP} /><span class="clip"><b class="clip">${f.name || f.model}</b><span class="soft num clip">${f.name ? `${f.model}, ` : ''}${f.address}</span></span></button>`)}
       </section>`}
-      <div class="scan"><div class="scan-line"><button type="button" class="outline" disabled=${running} aria-label=${running ? 'Scanning…' : 'Scan for new cameras'} title=${brief || next ? 'Scan for new cameras' : null} onClick=${this.scanNow}>${running ? (brief || next ? 'Scan…' : 'Scanning…') : brief || next ? 'Scan' : 'Scan for new cameras'}</button>${next && html`<button type="button" class="outline news" aria-label=${`Update to version ${next}`} title=${`Update to version ${next}`} onClick=${this.askUpdate}>Update</button>`}</div>
+      <div class="scan"><div class="scan-line"><button type="button" class="outline" disabled=${running} aria-label=${running ? 'Scanning…' : 'Scan for new cameras'} title=${brief || next ? 'Scan for new cameras' : null} onClick=${this.scanNow}>${running ? (brief || next ? 'Scan…' : 'Scanning…') : brief || next ? 'Scan' : 'Scan for new cameras'}</button>${next && html`<button type="button" class="outline news" aria-label=${`Update to version ${next}`} title=${`Update to version ${next}`} onClick=${this.openUpdates}>Update</button>`}</div>
         <span class="soft num">${at ? `Last scan ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, every 10 min` : 'Scans every 10 min'}</span></div>
       <div class="nav-foot"><button type="button" class="outline" aria-label="Add camera" title=${brief ? 'Add camera' : null} onClick=${this.addCamera}>${brief ? 'Add' : 'Add camera'}</button><button type="button" class="outline" aria-label=${s.editing ? 'Done' : 'Edit list'} title=${brief ? 'Edit list' : null} aria-pressed=${s.editing} onClick=${() => this.setState({ editing: !s.editing })}>${s.editing ? 'Done' : brief ? 'Edit' : 'Edit list'}</button></div>
     <//>`;
@@ -822,13 +831,15 @@ class App extends Component {
     const d = this.state.dialog;
     const close = () => this.setState({ dialog: null });
     const wide = d.kind === 'choose' ? this.state.cams.length > 6 : d.kind === 'camera' && this.fresh(d.found || []).length > 2;
-    const frame = (title, submit, body, actions, does = 'Save', not = 'Cancel') => html`<${Fit} cls="cover" layout=${layoutDialog} content=${d}><form class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${submit}><h2>${title}</h2>${body}<div class="error" role="alert">${d.error}</div><div class="actions">${actions}<button type="button" class="outline" onClick=${close}>${not}</button><button type="submit" class="main-action">${d.kind === 'camera' && d.isNew ? (d.confirmed ? 'Add anyway' : 'Add camera') : does}</button></div></form><//>`;
+    const frame = (title, submit, body, actions, does = 'Save', not = 'Cancel', busy = false) => html`<${Fit} cls="cover" layout=${layoutDialog} content=${d.kind === 'update' ? this.updateText() : d}><form class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${submit}><h2>${title}</h2>${body}<div class="error" role="alert">${d.error}</div><div class="actions">${actions}<button type="button" class="outline" onClick=${close}>${not}</button><button type="submit" class="main-action" disabled=${busy}>${d.kind === 'camera' && d.isNew ? (d.confirmed ? 'Add anyway' : 'Add camera') : does}</button></div></form><//>`;
 
     if (d.kind === 'update') {
-      const { version, next, manual } = this.state.update;
-      return frame(`New version ${next}`, this.takeUpdate, manual
-        ? html`<p>You have version ${version}. This copy of the app can’t replace itself. Download the new version and install it over this one. Your cameras and settings stay.</p>`
-        : html`<p>It is installed when you close the app. With <strong>Restart now</strong>, the app closes and opens again in a few seconds. The cameras stay as they are, but you can’t control them from here meanwhile.</p>`, null, manual ? 'Open download page' : 'Restart now', 'Later');
+      const { version, manual, auto, status } = this.state.update;
+      const next = this.waiting();
+      return frame(`PTZ Dashboard ${version}`, this.takeUpdate, html`
+        <p role="status">${this.updateText()}${next && !manual && html` With <strong>Restart now</strong>, the app closes and opens again in a few seconds. The cameras stay as they are, but you can’t control them from here meanwhile.`}</p>
+        <label class="check"><input type="checkbox" checked=${auto} onChange=${(e) => this.call('update:auto', e.target.checked)} /><span>${manual ? 'Look for new versions automatically' : 'Install new versions automatically'}<span class="note">${manual ? 'When the app opens and every 4 hours.' : 'Downloads in the background, and installs when you close the app.'}</span></span></label>`,
+      null, !next ? 'Check now' : manual ? 'Open download page' : 'Restart now', next ? 'Later' : 'Close', !next && ['checking', 'downloading'].includes(status));
     }
 
     if (d.kind === 'hall') return frame('Edit hall', this.saveHall, html`<label>Hall name<input type="text" maxlength="40" value=${d.form.name} onInput=${this.setForm('name')} /></label>`, html`<button type="button" class="outline away" onClick=${this.removeHall}>Remove hall</button>`);

@@ -80,7 +80,7 @@ function installOld(old) {
   damaged = true;
   let a = await open();
   await a.look();
-  await a.window.locator('.toast', { hasText: 'did not work' }).waitFor({ timeout: 90000 });
+  await a.window.getByRole('dialog').getByText(/did not work/).waitFor({ timeout: 90000 });
   assert.equal(await a.offer.count(), 0);
   await a.app.close(); await until('closed', () => !running(), 20000); await wait(4000);
   assert.equal(installed(), OLD);
@@ -100,7 +100,7 @@ function installOld(old) {
   a = await open();
   assert.equal(await a.app.evaluate(({ app }) => app.getVersion()), NEW);
   await a.look();
-  await a.window.locator('.toast', { hasText: `newest version: ${NEW}` }).waitFor({ timeout: 30000 });
+  await a.window.getByRole('dialog', { name: `PTZ Dashboard ${NEW}` }).getByText('This is the newest version.').waitFor({ timeout: 30000 });
   await a.app.close(); await until('closed', () => !running(), 20000);
 
   say('Restart now');
@@ -108,7 +108,6 @@ function installOld(old) {
   a = await open();
   await a.look();
   await a.offer.waitFor({ timeout: 120000 });
-  await a.offer.click();
   await a.window.getByRole('button', { name: 'Restart now' }).click();
   await until('the new version is there', () => installed() === NEW, 120000);
   await until('the app opens again', () => running(), 60000);

@@ -5,7 +5,7 @@ The first public version. From this version on, PTZ Dashboard updates itself.
 - One line of settings under the pictures: focus, iris, shutter, gain, white balance, tint and black level. A click opens all options of one.
 - Movement has four speeds and zoom has three, and you can change what each of them means.
 - Drag the bars to resize the side panel and the controls. The arrow in the bar hides the side panel.
-- New versions download by themselves and are installed when you close the app.
+- New versions download by themselves and are installed when you close the app. Click the version number at the top of the side panel to change that, or to check at once.
 
 ## Download
 

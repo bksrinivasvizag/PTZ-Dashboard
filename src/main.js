@@ -244,6 +244,8 @@ handle('canon:show', showCanon);
 handle('canon:hide', hideCanon);
 handle('update:restart', async () => { await lastWords(); updates.restart(); });
 handle('update:page', () => shell.openExternal(`${RELEASES}/latest`));
+handle('update:check', () => updates.check(true));
+handle('update:auto', (on) => setAutoUpdate(on === true));
 
 // ---- Copying the camera list between computers ----
 async function exportList() {
@@ -268,9 +270,9 @@ function startUpdates() {
   updates = createUpdates({ updater: makeUpdater({ app, net }), version: app.getVersion(), auto, saveAuto: (on) => fs.writeFileSync(settingsFile(), JSON.stringify({ autoUpdate: on })), onChange: (state) => toScreen('update', state) });
   if (!UNSEEN) updates.start();
 }
-function askForUpdate() {
-  const { status, manual, next } = updates.state();
-  if (status === 'ready' || (manual && next)) toScreen('update-ask'); else updates.check(true);
+function setAutoUpdate(on) {
+  updates.setAuto(on);
+  Menu.getApplicationMenu().getMenuItemById('auto-update').checked = on;
 }
 
 function buildMenu() {
@@ -288,8 +290,8 @@ function buildMenu() {
     { role: 'windowMenu' },
     { role: 'help', submenu: [
       { label: `Version ${app.getVersion()}`, enabled: false },
-      { label: 'Check for a new version', click: askForUpdate },
-      { label: 'Update automatically', type: 'checkbox', checked: updates.state().auto, click: (item) => updates.setAuto(item.checked) }
+      { label: 'Check for a new version', click: () => { toScreen('update-open'); updates.check(true); } },
+      { id: 'auto-update', label: 'Install new versions automatically', type: 'checkbox', checked: updates.state().auto, click: (item) => setAutoUpdate(item.checked) }
     ] }
   ]));
 }
