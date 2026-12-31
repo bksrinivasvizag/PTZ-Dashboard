@@ -64,6 +64,7 @@ function installOld(old) {
   const open = async () => {
     const app = await _electron.launch({ executablePath: exe, args: [`--user-data-dir=${path.join(temp, 'profile')}`, '--unseen'] });
     const window = await app.firstWindow();
+    await window.locator('.app-name').waitFor(); // the screen is ready for the menu
     await app.evaluate(({ app: a }, url) => {
       const u = process.mainModule.require(`${a.getAppPath()}/src/updates.js`).updater;
       if (u.setFeedURL) u.setFeedURL({ provider: 'generic', url: `${url}/latest/download` }); else u.releases = url;
