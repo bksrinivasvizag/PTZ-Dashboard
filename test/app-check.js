@@ -202,10 +202,10 @@ const shots = process.argv[2];
     await page.locator('.edge').dblclick({ position: { x: 4, y: 60 } });
   });
   await step('the bar over the settings makes them larger or smaller', async () => {
-    const sizes = () => page.evaluate(() => { const h = (q) => document.querySelector(q).getBoundingClientRect().height; const b = document.querySelector('.bar b'); return { controls: Math.round(h('.controls')), picture: Math.round(h('.picture')), text: parseFloat(getComputedStyle(b).fontSize) * b.currentCSSZoom }; });
+    const sizes = () => page.evaluate(() => { const h = (q) => document.querySelector(q).getBoundingClientRect().height; const b = document.querySelector('.bar b'); return { controls: Math.round(h('.controls')), picture: Math.round(h('.picture')), button: h('.bar button'), text: parseFloat(getComputedStyle(b).fontSize) * b.currentCSSZoom }; });
     const usual = await sizes();
     await drag('.divide', 0, -90, { x: 200 }); const up = await sizes(); await shot('settings-large');
-    assert.ok(up.controls > usual.controls + 70 && up.text > usual.text * 1.1 && up.picture < usual.picture, JSON.stringify([usual, up]));
+    assert.ok(up.controls > usual.controls + 70 && up.button > usual.button * 1.1 && up.text > usual.text && up.text / usual.text < up.button / usual.button && up.picture < usual.picture, JSON.stringify([usual, up]));
     await page.reload(); await shots3.first().waitFor(); await wait(400); assert.deepEqual(await sizes(), up, 'the size is kept');
     await drag('.divide', 0, 500, { x: 200 }); const down = await sizes(); await shot('settings-small');
     assert.ok(down.controls <= usual.controls && down.picture >= usual.picture && down.text > 10, JSON.stringify([usual, down]));
