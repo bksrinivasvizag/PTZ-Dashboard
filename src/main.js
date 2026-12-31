@@ -5,6 +5,7 @@ const path = require('node:path');
 const { CameraClient, parseAddress } = require('./camera');
 const { Store } = require('./store');
 const { ownKey } = require('./own-key');
+const backup = require('./backup');
 const discover = require('./discover');
 const { createUpdates, makeUpdater, RELEASES } = require('./updates');
 
@@ -247,20 +248,46 @@ handle('update:page', () => shell.openExternal(`${RELEASES}/latest`));
 handle('update:check', () => updates.check(true));
 handle('update:auto', (on) => setAutoUpdate(on === true));
 
-// ---- Copying the camera list between computers ----
+// ---- Backup, and copying the camera list between computers ----
+const LIST_FILES = [{ name: 'PTZ Dashboard file', extensions: ['json'] }];
 async function exportList() {
-  const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save camera list', defaultPath: 'PTZ camera list.json', filters: [{ name: 'Camera list', extensions: ['json'] }] });
+  const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save camera list', defaultPath: 'PTZ camera list.json', filters: LIST_FILES });
   if (!canceled) fs.writeFileSync(filePath, store.exportText());
 }
-async function importList() {
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Open camera list', properties: ['openFile'], filters: [{ name: 'Camera list', extensions: ['json'] }] });
-  if (canceled) return;
-  if (store.data.cams.length) {
-    const { response } = await dialog.showMessageBox(win, { type: 'question', message: 'Replace the current camera list?', detail: 'The halls and cameras here will be replaced by the ones in the file.', buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1 });
-    if (response !== 0) return;
-  }
-  try { changed(() => store.importText(fs.readFileSync(filePaths[0], 'utf8')))(); } catch (e) { dialog.showErrorBox('Camera list not opened', e.message); }
+/** `view` is how the screen is set up: speeds, layouts and sizes. */
+async function saveBackup(password, view) {
+  const { data, without } = store.backup();
+  const locked = await backup.lock({ ...data, view }, password);
+  const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save backup', defaultPath: path.join(app.getPath('documents'), `PTZ Dashboard backup ${day}.json`), filters: LIST_FILES });
+  if (canceled) return null;
+  try { fs.writeFileSync(filePath, locked, { mode: 0o600 }); } catch (e) { throw new Error(`The backup could not be saved there (${e.code}). Choose another folder.`); }
+  return { cams: data.cams.length, without };
 }
+let chosenFile = null; // what is in the file that was chosen last
+async function chooseBackup() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Restore a backup or camera list', properties: ['openFile'], filters: LIST_FILES });
+  if (canceled) return null;
+  const text = fs.readFileSync(filePaths[0], 'utf8');
+  const locked = backup.isBackup(text);
+  const cams = locked ? null : store.readText(text).cams.length; // refuses any other file
+  chosenFile = { text, locked };
+  return { name: path.basename(filePaths[0]), locked, cams };
+}
+async function restoreBackup(password) {
+  if (!chosenFile) throw new Error('Choose a file first.');
+  const { text, locked } = chosenFile;
+  const data = locked ? await backup.unlock(text, password) : null;
+  hideCanon();
+  if (locked) store.restore(data); else store.importText(text);
+  chosenFile = null;
+  syncConnections();
+  toScreen('config', store.view());
+  return { cams: store.data.cams.length, view: data?.view || null };
+}
+handle('backup:save', saveBackup);
+handle('backup:choose', chooseBackup);
+handle('backup:restore', restoreBackup);
 
 // ---- New versions ----
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -280,8 +307,10 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
-      { label: 'Save camera list…', click: exportList },
-      { label: 'Open camera list…', click: importList },
+      { label: 'Back up…', click: () => toScreen('backup-open', 'save') },
+      { label: 'Restore a backup or camera list…', click: () => toScreen('backup-open', 'restore') },
+      { type: 'separator' },
+      { label: 'Save camera list without logins…', click: exportList },
       { type: 'separator' },
       mac ? { role: 'close' } : { role: 'quit', label: 'Exit' }
     ] },

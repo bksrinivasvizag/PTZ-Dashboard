@@ -16,7 +16,7 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
   const cams = await Promise.all(NAMES.map((name) => fakeCamera({ model: 'CR-N100', name })));
   const presets = (cam, n) => { for (let i = 1; i <= 100; i++) { cam.info[`p.${i}.content`] = i <= n ? 'enabled' : 'disabled'; if (i > 9) cam.info[`p.${i}.name.utf8`] = `preset${i}`; } };
   presets(cams[0], 17); presets(cams[1], 100); presets(cams[2], 3); cams[1].info['p.2.name.utf8'] = '$NA';
-  const { app, page, step, shot: save, button, dialog, nav, setUpdate, findUpdate, finish } = await openApp();
+  const { app, page, step, shot: save, button, dialog, nav, setUpdate, findUpdate, setFile, finish } = await openApp();
   const shot = (name) => save(PANEL ? `${name}-${PANEL}` : name);
   const drag = async (what, dx, dy, at) => { const b = await page.locator(what).boundingBox(); const x = b.x + (at?.x ?? b.width / 2), y = b.y + (at?.y ?? b.height / 2); await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 4; i++) await page.mouse.move(x + dx * i / 4, y + dy * i / 4); await page.mouse.up(); await page.mouse.move(5, 5); await wait(100); };
   const side = async (what) => { await size([2400, 1250]); if (what && what !== 'hidden') await drag('.edge', what === 'narrow' ? -2000 : 2000, 0, { y: 60 }); };
@@ -117,6 +117,10 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
     await button('preset100', list).click(); await until('recalled', () => cams[1].log.at(-1) === 'p=100'); await wait(300); assert.ok(await atEnd(), 'the list jumped back');
     await button('preset100', list).click({ button: 'right' }); await dialog.waitFor(); assert.equal(await dialog.getByLabel('Save to').inputValue(), '100'); await everySize('save'); await button('Cancel', dialog).click();
   });
+  await step('one camera, movement on the left', async () => {
+    const swap = button('Swap presets and movement'); await size(SIZES[1]); await swap.click(); await everySize('swapped', true);
+    for (const o of ['wb', 'move']) { await page.locator(`[data-opens=${o}]`).click(); await everySize(`swapped open ${o}`); } await page.keyboard.press('Escape'); await size(SIZES[1]); await swap.click();
+  });
   await add(9, halls[1]); await add(12, halls[2]);
   await inNav('All cameras'); await views(12, 'all cameras');
   if (PANEL !== 'hidden') await step('the side list, with 12 halls', async () => {
@@ -127,7 +131,9 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
     const text = await page.evaluate(() => { const e = document.querySelector('nav .hall'); return parseFloat(getComputedStyle(e).fontSize) * e.currentCSSZoom; });
     console.log(`     12 halls in the smallest window: hall names ${text.toFixed(1)} px high`); assert.ok(text >= 8, `the hall names are only ${text} px`);
     await nav.getByRole('button', { name: /^Hall 2/ }).click(); await wait(200); await shot('side-list'); assert.ok((await nav.innerText()).includes('Stage left'), 'the cameras of the open hall stay listed');
-    await button('Edit list').click(); await wait(200); assert.deepEqual(await problems(), []); await button('Done').click();
+    await button('Edit list').click(); await wait(200); assert.deepEqual(await problems(), []); await shot('edit-list'); await button('Back up').click(); await dialog.waitFor(); await everySize('back up'); await button('Cancel', dialog).click();
+    const file = require('node:path').join(require('node:os').tmpdir(), `ptz-fit-${process.pid}-${'long name '.repeat(9)}.json`); require('node:fs').writeFileSync(file, '{"kind":"ptz-dashboard-backup"}'); await setFile(file);
+    await button('Restore').click(); await dialog.waitFor(); await everySize('restore'); await button('Cancel', dialog).click(); require('node:fs').rmSync(file); await button('Done').click();
   });
   await step('windows on top: choose cameras, add camera', async () => {
     await button('With controls').click(); await button('Choose cameras').click(); await dialog.waitFor(); await everySize('choose'); await size(SIZES[2]); await shot('choose'); await button('Cancel', dialog).click();

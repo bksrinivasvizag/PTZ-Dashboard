@@ -1,11 +1,11 @@
-The first public version. From this version on, PTZ Dashboard updates itself.
+## New since 0.6.0
 
-## New since 0.4.0
+- **Back up and Restore:** one file with all halls, cameras, their user names and passwords, and how the app is set up, for use on another computer. You choose a password for the file. Click **Edit list**, then **Back up** or **Restore**. On a new computer, **Restore a backup** is on the first screen.
+- **Presets are on the left and Movement is on the right.** The ⇄ button between them swaps the sides, and the app remembers it.
+- The text in the controls is a little smaller.
+- In the File menu, **Restore a backup or camera list** replaces "Open camera list".
 
-- One line of settings under the pictures: focus, iris, shutter, gain, white balance, tint and black level. A click opens all options of one.
-- Movement has four speeds and zoom has three, and you can change what each of them means.
-- Drag the bars to resize the side panel and the controls. The arrow in the bar hides the side panel.
-- New versions download by themselves and are installed when you close the app. Click the version number at the top of the side panel to change that, or to check at once.
+If you already have 0.6.0, this version installs itself when you close the app.
 
 ## Download
 

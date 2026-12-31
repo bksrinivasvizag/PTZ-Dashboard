@@ -290,10 +290,19 @@ const shots = process.argv[2];
   await step('the line of settings: a click opens one, a second click or Escape closes it', async () => {
     assert.match(await settingLine(), /^Focus: \w+, Iris: Auto, Shutter: \S+, Gain: \S+, White balance: .+, Tint: 0, Black level: 0$/);
     const open = async () => page.locator('.options h2').allInnerTexts();
-    await setting('Iris'); assert.deepEqual(await open(), ['Iris']); assert.equal(await panel('Presets').isVisible(), false); await setting('Gain'); assert.deepEqual(await open(), ['Gain']);
+    const x = async (name) => (await panel(name).boundingBox()).x; assert.ok(await x('Presets') < await x('Movement'), 'presets on the left, movement on the right');
+    await setting('Iris'); assert.deepEqual(await open(), ['Iris']); assert.equal(await panel('Presets').isVisible(), false); assert.ok(await x('Iris') < await x('Movement'), 'an open setting is on the left too'); await setting('Gain'); assert.deepEqual(await open(), ['Gain']);
     await page.locator('.bar').getByRole('button', { name: /^Gain:/ }).click(); assert.deepEqual(await open(), []); await setting('Tint'); await page.keyboard.press('Escape'); assert.deepEqual(await open(), []);
     assert.equal(await page.evaluate(() => document.activeElement.dataset.opens), 'tint'); await setting('Focus'); await button('Close Focus').click(); await panel('Presets').waitFor();
     await setting('Shutter'); const n = one.log.length; await page.mouse.move(...await box(button('Move down'))); await page.mouse.down(); await until('moves while the options are open', () => one.motion.tilt < 0); await page.mouse.up(); await until('stopped', () => one.motion.tilt === 0, 1000); assert.ok(one.log.length > n);
+  });
+  await step('the button between presets and movement swaps their sides, and that is kept', async () => {
+    const x = async (name) => (await panel(name).boundingBox()).x; const swap = button('Swap presets and movement');
+    await page.keyboard.press('Escape'); const n = one.log.length; await swap.click(); assert.ok(await x('Movement') < await x('Presets')); assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Swap presets and movement'); await shot('swapped');
+    await setting('Iris'); assert.ok(await x('Movement') < await x('Iris'), 'an open setting takes the place of the presets'); await page.keyboard.press('Escape'); assert.deepEqual(one.log.slice(n).filter((l) => /pan|tilt|zoom|^p=/.test(l)), [], 'swapping must not move the camera');
+    await page.reload(); await openCam('Camera 1'); await panel('Presets').waitFor(); assert.ok(await x('Movement') < await x('Presets'), 'kept after opening again');
+    const m = one.log.length; await page.mouse.move(...await box(button('Move down'))); await page.mouse.down(); await until('moves', () => one.motion.tilt < 0); await page.mouse.up(); await until('stopped', () => one.motion.tilt === 0, 1000); assert.ok(one.log.length > m);
+    await swap.focus(); await page.keyboard.press('Enter'); assert.ok(await x('Presets') < await x('Movement')); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.ok(await x('Presets') < await x('Movement'), 'the button keeps the focus');
   });
   await step('tint and black level', async () => {
     let p = await setting('Tint'); const wb = one.info['c.1.wb'];

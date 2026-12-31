@@ -27,17 +27,18 @@ From version 0.6.0 on, the app updates itself. It looks for a new version when i
 3. **One camera:** click a picture. It is shown large, with the same controls below it as in **With controls**.
 4. **With controls:** choose this at the top of a hall or All cameras. All pictures stay on screen, and the controls below belong to the picture you click. **Choose cameras** sets which cameras are shown, also from other halls. **Layout** sets how they are arranged: the largest pictures that fit (Automatic), one, two or three rows, or the camera you control large with the others beside it. Each hall keeps its own choice.
 5. **Settings:** the line under the pictures shows focus, iris, shutter, gain, white balance, tint and black level. Click one to open all its options in the place of the presets. A second click, **✕** or Escape closes them. A setting that the camera does not have is not shown.
-6. **Movement:** hold an arrow, or − and + for the zoom, and let go to stop. **Move speed** and **Zoom speed** are separate. The gear at the end of each line changes what Slow, Medium, Fast and Very fast mean, for all cameras. **Reset** brings back the usual values: 3, 6, 20 and 50 degrees per second for movement, and 13, 38 and 79% of the camera's fastest zoom. The zoom slider does not use the zoom speed.
-7. **Presets:** click one to go there. With many presets, the list scrolls. **Right-click** one to save to it, here or under a picture in the hall view. **Save this position** makes a new one. A window then asks what to save: position and zoom, focus, exposure, white balance, color and sharpness, stabilizer. Using the preset later changes only what was saved in it.
-8. **Sizes:** drag the bar beside the side panel to make it narrower or wider. The arrow in the middle of that bar, or Ctrl+B (⌘B on a Mac), hides the panel and brings it back. Drag the bar between the pictures and the controls up for larger controls, or down for larger pictures. A double-click on a bar brings back the usual size.
+6. **Movement**, on the right: hold an arrow, or − and + for the zoom, and let go to stop. **Move speed** and **Zoom speed** are separate. The gear at the end of each line changes what Slow, Medium, Fast and Very fast mean, for all cameras. **Reset** brings back the usual values: 3, 6, 20 and 50 degrees per second for movement, and 13, 38 and 79% of the camera's fastest zoom. The zoom slider does not use the zoom speed.
+7. **Presets**, on the left: click one to go there. With many presets, the list scrolls. **Right-click** one to save to it, here or under a picture in the hall view. **Save this position** makes a new one. A window then asks what to save: position and zoom, focus, exposure, white balance, color and sharpness, stabilizer. Using the preset later changes only what was saved in it.
+8. **Sizes:** drag the bar beside the side panel to make it narrower or wider. The arrow in the middle of that bar, or Ctrl+B (⌘B on a Mac), hides the panel and brings it back. Drag the bar between the pictures and the controls up for larger controls, or down for larger pictures. A double-click on a bar brings back the usual size. The **⇄** button between Presets and Movement swaps their sides, and the app remembers it.
 9. **All settings:** Canon's own page for that camera, inside the app.
 10. **Edit camera:** on a camera's own screen, change its name, address, hall or login, or remove it. **Edit list** does the same for halls and cameras, and changes their order.
-11. **Copy the list to another computer:** File > Save camera list, then File > Open camera list on the other computer. Camera logins are not copied.
+11. **Backup, or everything on another computer:** **Edit list**, then **Back up**. This saves one file with all halls, cameras, their user names and passwords, and how the app is set up (speeds, layouts, sizes). You choose a password for the file. On the other computer, install the app and choose **Restore a backup** on the first screen, or **Edit list**, then **Restore**. Both are also in the **File** menu. To give someone the list without the logins, use File > Save camera list without logins; it is opened with **Restore** too.
 
 ## Good to know
 
 - Every screen fits its pictures and all its controls into the window, and makes them smaller when there is less space. Only a long list of presets scrolls, and Canon's own page under **All settings**. The smallest window is 780 x 520; with a narrow or hidden side panel the text stays larger there. The window opens where you left it, at the same size.
-- Speeds, sizes and layouts are kept on each computer. They are not in the saved camera list.
+- A backup is encrypted. Without its password nobody can open it, and the password can't be recovered. Restoring replaces the halls and cameras on that computer. Presets and picture settings are stored in the cameras themselves, so they are not in the backup and don't change.
+- Speeds, sizes and layouts are kept on each computer. They are in a backup, but not in a camera list without logins.
 - A camera that can't move as fast as the chosen speed moves at its own maximum.
 - Tint is not used while white balance is Manual, because the camera does not take it then.
 - Iris, shutter and gain work only in the camera's manual exposure mode. Changing one of them to manual switches the camera to that mode.
@@ -69,6 +70,7 @@ npm run build:mac      # on a Mac
 |---|---|
 | `src/camera.js` | Canon commands, status and login |
 | `src/store.js` | Hall and camera list |
+| `src/backup.js` | Locks and opens a backup with a password |
 | `src/own-key.js` | Encrypts camera logins on a Mac |
 | `src/discover.js` | Finds cameras on the network |
 | `src/updates.js` | Finds, downloads and installs new versions |

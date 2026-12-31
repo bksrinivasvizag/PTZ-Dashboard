@@ -7,6 +7,7 @@ const GRIP = 'M7 5 H7.01 M13 5 H13.01 M7 10 H7.01 M13 10 H13.01 M7 15 H7.01 M13 
 const HOUSE = 'M4 10 L10 4 L16 10 M6 9 V16 H14 V9';
 const MAC = /Mac/.test(navigator.userAgent);
 const FOLD = 'M12 5 L7 10 L12 15';
+const SWAP = 'M4 7 H16 M13 4 L16 7 L13 10 M16 13 H4 M7 10 L4 13 L7 16';
 const GEAR = `M${Array.from({ length: 32 }, (_, i) => { const r = i % 4 < 2 ? 8.2 : 6, a = (i - 0.5) * Math.PI / 16; return `${(10 + r * Math.cos(a)).toFixed(1)} ${(10 + r * Math.sin(a)).toFixed(1)}`; }).join(' L')} Z M10 7.4 a2.6 2.6 0 1 0 .01 0`;
 const PAD = [['Move up left', -1, 1, -45], ['Move up', 0, 1, 0], ['Move up right', 1, 1, 45], ['Move left', -1, 0, -90], null, ['Move right', 1, 0, 90], ['Move down left', -1, -1, -135], ['Move down', 0, -1, 180], ['Move down right', 1, -1, 135]];
 const SHUTTER_MODES = { auto: 'Auto', speed: 'Speed', slow: 'Slow', clearscan: 'Clear scan', angle: 'Angle' };
@@ -28,9 +29,14 @@ const hint = (p) => `${p.name}${p.holds.length ? `\nHolds: ${holding(p)}` : ''}\
 const QUIET_MS = 3000; // the camera moves iris, gain and shutter smoothly, for up to 1.7 s; show the chosen value meanwhile
 
 // How the app is set up on this computer: whether "With controls" is in use, which cameras were added to or left out of
-// each hall there, how they are arranged, the width of the side panel, and the speeds.
+// each hall there, how they are arranged, the width of the side panel, the sides of presets and movement, and the speeds.
 const VIEW_KEY = 'with-controls';
 const savedView = () => { try { return JSON.parse(localStorage.getItem(VIEW_KEY)) || {}; } catch { return {}; } };
+const VIEW_PARTS = ['size', 'chosen', 'layouts', 'side', 'hidden', 'share', 'moveLeft', 'speeds'];
+const viewOf = ({ size, chosen, layouts, side, hidden, share, moveLeft, speeds }) => ({ on: size === 'desk', chosen, layouts, side, hidden, share, moveLeft, speeds });
+const fromView = (v) => ({ chosen: v.chosen || {}, layouts: v.layouts || {}, side: Number(v.side) || SIDE, hidden: !!v.hidden, share: Number(v.share) || null, moveLeft: !!v.moveLeft, speeds: usualSpeeds(v.speeds), ...(v.on ? { size: 'desk' } : {}) });
+const PASSWORD_LEAST = 8; // also in backup.js
+const camerasText = (n) => `${n} camera${n === 1 ? '' : 's'}`;
 
 // The side panel: any width that leaves REST for the pictures (also in style.css). Below SLIM it shows short names and buttons.
 const SIDE = 190, SLIM = 140, SLIMMEST = 70, WIDEST = 420, REST = 540;
@@ -243,7 +249,7 @@ const Choices = ({ label, options, value, pick, disabled, children }) => html`<d
 const Modes = ({ label, options, value, pick, disabled }) => html`<div class="modes" role="group" aria-label=${label}>${options.map(([v, name, brief]) => html`<button type="button" key=${v} aria-label=${name} aria-pressed=${v === value} disabled=${disabled} onClick=${() => pick(v)}>${brief ? html`<span class="long">${name}</span><span class="brief">${brief}</span>` : name}</button>`)}</div>`;
 
 class App extends Component {
-  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, layouts: {}, menu: false };
+  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, moveLeft: false, layouts: {}, menu: false };
   active = null;
 
   async componentDidMount() {
@@ -256,6 +262,7 @@ class App extends Component {
     ptz.on('scan', (scan) => this.setScan(scan));
     ptz.on('update', (update) => this.setUpdate(update));
     ptz.on('update-open', this.openUpdates);
+    ptz.on('backup-open', (what) => { if (!this.state.dialog) this[what === 'save' ? 'startBackup' : 'startRestore'](); });
     ptz.on('need-login', (id) => { if (!this.state.dialog && id === this.controlled()?.id) this.editCamera(id, 'This camera asks for a login.'); });
     ptz.on('canon-failed', () => this.setState({ canonFailed: true }));
     window.addEventListener('resize', this.placeCanon);
@@ -263,8 +270,7 @@ class App extends Component {
     window.addEventListener('pointerdown', (e) => { if (this.state.menu && !e.target.closest?.('.menu-box')) this.setState({ menu: false }); }, true);
     const r = await ptz.call('start');
     if (!r.ok) return;
-    const v = savedView();
-    this.setState({ ready: true, unlocking: r.value.unlocking, update: r.value.update, chosen: v.chosen || {}, layouts: v.layouts || {}, side: Number(v.side) || SIDE, hidden: !!v.hidden, share: Number(v.share) || null, speeds: usualSpeeds(v.speeds), ...(v.on ? { size: 'desk' } : {}), status: Object.fromEntries(r.value.status.map((s) => [s.id, s])) });
+    this.setState({ ready: true, unlocking: r.value.unlocking, update: r.value.update, ...fromView(savedView()), status: Object.fromEntries(r.value.status.map((s) => [s.id, s])) });
     this.setConfig(r.value.config);
     this.setScan(r.value.scan);
     if (r.value.problem) this.say(r.value.problem, 12000);
@@ -274,7 +280,7 @@ class App extends Component {
     // The camera being controlled is read more often.
     const active = this.controlled()?.id || null;
     if (active !== this.active) { this.active = active; ptz.call('camera:active', active); }
-    if (['size', 'chosen', 'layouts', 'side', 'hidden', 'share', 'speeds'].some((k) => this.state[k] !== before[k])) { const { size, chosen, layouts, side, hidden, share, speeds } = this.state; localStorage.setItem(VIEW_KEY, JSON.stringify({ on: size === 'desk', chosen, layouts, side, hidden, share, speeds })); }
+    if (VIEW_PARTS.some((k) => this.state[k] !== before[k])) localStorage.setItem(VIEW_KEY, JSON.stringify(viewOf(this.state)));
     // Only when a dialog opens. Doing this on every redraw would pull the cursor out of the box being typed in.
     if (this.state.dialog && !before.dialog) document.querySelector(this.state.dialog.kind === 'update' ? '.dialog .outline' : '.dialog input')?.focus();
   }
@@ -438,6 +444,35 @@ class App extends Component {
   /** The name set in the camera itself, or the next free number. */
   nameFor(f, hall) { return f.name && !this.state.cams.some((c) => c.hall === hall && c.name === f.name) ? f.name : this.nextName(hall); }
 
+  // ---- Backup: everything in one file, locked with a password, for another computer ----
+  startBackup = () => this.setState({ dialog: { kind: 'backup', form: { password: '', again: '' }, error: '' } });
+  saveBackup = async (e) => {
+    e.preventDefault();
+    const { password, again } = this.state.dialog.form;
+    if (password.length < PASSWORD_LEAST) return this.patchDialog({ error: `Use at least ${PASSWORD_LEAST} characters.` });
+    if (password !== again) return this.patchDialog({ error: 'The two passwords are not the same.' });
+    this.patchDialog({ error: '', busy: true });
+    const r = await ptz.call('backup:save', password, viewOf(this.state));
+    this.patchDialog({ busy: false, error: r.ok ? '' : r.error });
+    if (!r.ok || !r.value) return; // refused, or no file was chosen
+    this.setState({ dialog: null, editing: false });
+    const { cams, without } = r.value;
+    this.say(`Backup saved, with ${camerasText(cams)}.${without.length ? ` Without the login of ${without.join(', ')}: it could not be read here.` : ''}`, without.length ? 12000 : 5000);
+  };
+  startRestore = async () => {
+    const r = await this.call('backup:choose');
+    if (r.ok && r.value) this.setState({ dialog: { kind: 'restore', file: r.value, form: { password: '' }, error: '' } });
+  };
+  restoreBackup = async (e) => {
+    e.preventDefault();
+    this.patchDialog({ error: '', busy: true });
+    const r = await ptz.call('backup:restore', this.state.dialog.form.password);
+    if (!r.ok) return this.patchDialog({ busy: false, error: r.error });
+    this.setState({ dialog: null, editing: false, cam: null, ...(r.value.view ? { size: 'big', ...fromView(r.value.view), hidden: false } : {}) });
+    this.openHall(this.state.halls[0].id);
+    this.say(`${camerasText(r.value.cams)} restored.`, 5000);
+  };
+
   // ---- New cameras: found on the network, and dragged onto a hall ----
   scanNow = async () => { const r = await this.call('camera:find'); if (r.ok && !this.fresh(r.value).length) this.say('No new cameras found.'); };
   // The screen changes just after the drag has started. Changing it at once would cancel the drag.
@@ -587,16 +622,17 @@ class App extends Component {
         ${fresh.map((f) => html`<button type="button" key=${f.address} class="fresh-cam ${s.drag === f.address ? 'dragged' : ''}" draggable="true" title="Drag onto a hall, or click to add"
           onDragStart=${(e) => this.dragStart(e, f)} onDragEnd=${this.dragEnd} onClick=${() => this.startAdding(f)}><${Icon} path=${GRIP} /><span class="clip"><b class="clip">${f.name || f.model}</b><span class="soft num clip">${f.name ? `${f.model}, ` : ''}${f.address}</span></span></button>`)}
       </section>`}
-      <div class="scan"><div class="scan-line"><button type="button" class="outline" disabled=${running} aria-label=${running ? 'Scanning…' : 'Scan for new cameras'} title=${brief || next ? 'Scan for new cameras' : null} onClick=${this.scanNow}>${running ? (brief || next ? 'Scan…' : 'Scanning…') : brief || next ? 'Scan' : 'Scan for new cameras'}</button>${next && html`<button type="button" class="outline news" aria-label=${`Update to version ${next}`} title=${`Update to version ${next}`} onClick=${this.openUpdates}>Update</button>`}</div>
-        <span class="soft num">${at ? `Last scan ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, every 10 min` : 'Scans every 10 min'}</span></div>
+      ${s.editing ? html`<div class="scan"><div class="scan-line"><button type="button" class="outline" onClick=${this.startBackup}>Back up</button><button type="button" class="outline" onClick=${this.startRestore}>Restore</button></div>
+        <span class="soft">Halls, cameras and logins</span></div>` : html`<div class="scan"><div class="scan-line"><button type="button" class="outline" disabled=${running} aria-label=${running ? 'Scanning…' : 'Scan for new cameras'} title=${brief || next ? 'Scan for new cameras' : null} onClick=${this.scanNow}>${running ? (brief || next ? 'Scan…' : 'Scanning…') : brief || next ? 'Scan' : 'Scan for new cameras'}</button>${next && html`<button type="button" class="outline news" aria-label=${`Update to version ${next}`} title=${`Update to version ${next}`} onClick=${this.openUpdates}>Update</button>`}</div>
+        <span class="soft num">${at ? `Last scan ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, every 10 min` : 'Scans every 10 min'}</span></div>`}
       <div class="nav-foot"><button type="button" class="outline" aria-label="Add camera" title=${brief ? 'Add camera' : null} onClick=${this.addCamera}>${brief ? 'Add' : 'Add camera'}</button><button type="button" class="outline" aria-label=${s.editing ? 'Done' : 'Edit list'} title=${brief ? 'Edit list' : null} aria-pressed=${s.editing} onClick=${() => this.setState({ editing: !s.editing })}>${s.editing ? 'Done' : brief ? 'Edit' : 'Edit list'}</button></div>
     <//>`;
   }
 
   emptyScreen() {
     const n = this.fresh().length;
-    if (n) return html`<div class="empty"><h1>${n} camera${n > 1 ? 's' : ''} found</h1><p class="soft">Drag ${n > 1 ? 'them' : 'it'} from the bottom left onto a hall.</p></div>`;
-    return html`<div class="empty"><h1>Add your first camera</h1><p class="soft">The app looks for Canon cameras on your network. You can also type a camera’s IP address.</p><button type="button" class="main-action" onClick=${this.addCamera}>Add camera</button></div>`;
+    if (n) return html`<div class="empty"><h1>${n} camera${n > 1 ? 's' : ''} found</h1><p class="soft">Drag ${n > 1 ? 'them' : 'it'} from the bottom left onto a hall.</p><button type="button" class="outline" onClick=${this.startRestore}>Restore a backup</button></div>`;
+    return html`<div class="empty"><h1>Add your first camera</h1><p class="soft">The app looks for Canon cameras on your network. You can also type a camera’s IP address.</p><div class="line"><button type="button" class="outline" onClick=${this.startRestore}>Restore a backup</button><button type="button" class="main-action" onClick=${this.addCamera}>Add camera</button></div></div>`;
   }
 
   picture(cam, label) {
@@ -742,14 +778,21 @@ class App extends Component {
     return k === 'tint' || k === 'black' ? signed(c[k].value) : valueText(k, c[k]);
   }
 
-  /** Everything for one camera: a line of settings, and below it movement and presets. An opened setting takes the place of the presets. */
+  /** Everything for one camera: a line of settings, and below it presets on the left and movement on the right, or the other way round. An opened setting takes the place of the presets. */
   controls(cam, name, c, off) {
-    const { open } = this.state;
+    const { open, moveLeft } = this.state;
     const options = this.options(cam.id, name, c, off);
+    const sides = [html`<div class="slot ${options ? 'covered' : ''}" key="slot">${this.presets(cam.id, c, off)}${options}</div>`, this.swapper(), this.movement(cam.id, c, off)];
     return html`${this.divider()}<div class="controls" role="region" aria-label=${`Controls for ${name}`}><div class="inner" key=${cam.id}>
       <div class="bar">${SETTINGS.filter(([k]) => c[k]).map(([k, title]) => { const text = this.settingText(k, c); return html`<button type="button" key=${k} data-opens=${k} disabled=${off} class=${open === k ? 'open' : ''} aria-label=${`${title}: ${text}`} aria-expanded=${open === k} onClick=${() => this.toggleOptions(k)}><small>${title}</small><b class="num">${text}</b></button>`; })}</div>
-      <div class="lower">${this.movement(cam.id, c, off)}<div class="slot ${options ? 'covered' : ''}">${this.presets(cam.id, c, off)}${options}</div></div>
+      <div class="lower ${moveLeft ? 'move-left' : ''}">${moveLeft ? sides.reverse() : sides}</div>
     </div></div>`;
+  }
+
+  /** Between presets and movement: a click swaps their sides. The button is put in its place again by that, so it needs the focus back. */
+  swapper() {
+    const swap = (e) => { const button = e.currentTarget; this.setState((s) => ({ moveLeft: !s.moveLeft }), () => button.focus()); };
+    return html`<div class="swap" key="swap"><button type="button" aria-label="Swap presets and movement" title="Swap the sides of Presets and Movement" onClick=${swap}><${Icon} path=${SWAP} /></button></div>`;
   }
 
   movement(id, c, off) {
@@ -759,7 +802,7 @@ class App extends Component {
     const speeds = (what, name) => html`<div class="line"><span class="soft name">${name}</span>
       <div class="speeds" role="group" aria-label=${name}>${SPEEDS[what].names.map((n, i) => html`<button type="button" key=${n} class=${speed[what] === i ? 'on' : ''} aria-pressed=${speed[what] === i} title=${`${this.state.speeds[what][i]}${SPEEDS[what].unit}`} onClick=${() => this.setState({ speed: { ...speed, [what]: i } })}>${n}</button>`)}</div>
       <button type="button" class="gear" data-opens=${what} aria-label=${`Change the ${SPEEDS[what].title.toLowerCase()}`} title=${`Change the ${SPEEDS[what].title.toLowerCase()}`} aria-expanded=${open === what} onClick=${() => this.toggleOptions(what)}><${Icon} path=${GEAR} /></button></div>`;
-    return html`<section class="panel" aria-label="Movement">
+    return html`<section class="panel" key="movement" aria-label="Movement">
       <div class="move">
         <div class="pad">${PAD.map((d) => (d
           ? html`<${Hold} key=${d[0]} label=${d[0]} disabled=${off} onStart=${() => { this.moved(id); this.send(id, 'move', { x: d[1], y: d[2], speed: this.speedOf('move') }); }} onStop=${() => this.send(id, 'stopMove')}><${Icon} path=${ARROW} turn=${d[3]} /><//>`
@@ -842,6 +885,17 @@ class App extends Component {
       null, !next ? 'Check now' : manual ? 'Open download page' : 'Restart now', next ? 'Later' : 'Close', !next && ['checking', 'downloading'].includes(status));
     }
 
+    if (d.kind === 'backup') return frame('Back up', this.saveBackup, html`
+      <p>Saves everything in one file: all halls and cameras with their user names and passwords, and how this app is set up. Open the file on another computer with <strong>Restore</strong>.</p>
+      <div class="two"><label>Password for this file<input type="password" autocomplete="off" placeholder=${`At least ${PASSWORD_LEAST} characters`} value=${d.form.password} onInput=${this.setForm('password')} /></label><label>The same again<input type="password" autocomplete="off" value=${d.form.again} onInput=${this.setForm('again')} /></label></div>
+      <p class="soft">Keep this password. Without it, nobody can open the backup.</p>`, null, d.busy ? 'Saving…' : 'Save backup', 'Cancel', d.busy);
+    if (d.kind === 'restore') {
+      const have = this.state.cams.length;
+      return frame('Restore', this.restoreBackup, html`
+        <p>${d.file.name}${!d.file.locked && html`<br />${camerasText(d.file.cams)}. This file has no camera logins.`}</p>
+        ${d.file.locked && html`<label>Password of this backup<input type="password" autocomplete="off" value=${d.form.password} onInput=${this.setForm('password')} /></label>`}
+        ${have > 0 && html`<p>This replaces the halls and cameras on this computer (${camerasText(have)}).</p>`}`, null, d.busy ? 'Restoring…' : have ? 'Replace and restore' : 'Restore', 'Cancel', d.busy);
+    }
     if (d.kind === 'hall') return frame('Edit hall', this.saveHall, html`<label>Hall name<input type="text" maxlength="40" value=${d.form.name} onInput=${this.setForm('name')} /></label>`, html`<button type="button" class="outline away" onClick=${this.removeHall}>Remove hall</button>`);
     if (d.kind === 'preset') {
       const st = this.state.status[d.cam]?.state;

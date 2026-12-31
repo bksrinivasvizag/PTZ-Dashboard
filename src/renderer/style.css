@@ -2,6 +2,7 @@
   color-scheme: dark;
   --ground: #15181b; --panel: #1d2125; --raised: #2f363c; --line: #59636c;
   --text: #eceef0; --soft: #a9b1b9; --mark: #f5b83d; --on-mark: #1b1505; --mode: #4b555e; --good: #6fd3b0; --bad: #ffb4a3;
+  --less: 0px;
 }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; }
@@ -34,10 +35,10 @@ nav { flex: none; width: 190px; max-width: max(190px, 100vw - 540px); padding: 8
 .grab::after { content: ''; position: absolute; inset: 0 2px; border-radius: 2px; background: var(--mark); opacity: 0; transition: opacity .15s; }
 .edge:not(:has(button:hover)) .grab:hover::after, .dragging .grab::after, .grab:focus-visible::after { opacity: 1; }
 .grab:focus-visible { outline: 0; }
-.edge button { position: absolute; left: 50%; top: 50%; width: 16px; height: 38px; min-height: 0; padding: 0; transform: translate(-50%, -50%); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--soft); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+:is(.edge, .swap) button { position: absolute; left: 50%; top: 50%; width: 16px; height: 38px; min-height: 0; padding: 0; transform: translate(-50%, -50%); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--soft); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
 .edge.alone button { left: -1px; transform: translateY(-50%); height: 48px; border-radius: 0 8px 8px 0; }
-.edge button:hover { border-color: var(--mark); color: var(--mark); filter: none; }
-.edge button svg { width: 18px; height: 18px; }
+:is(.edge, .swap) button:hover { border-color: var(--mark); color: var(--mark); filter: none; }
+:is(.edge, .swap) button svg { width: 18px; height: 18px; }
 .halls { flex: 1 1 0; zoom: var(--s, 1); min-height: 80px; margin: -2px; padding: 2px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 nav .row { width: 100%; padding: 0 8px; display: flex; align-items: center; gap: 8px; text-align: left; background: transparent; }
 nav .row:hover:not(.on) { background: #272c31; filter: none; }
@@ -159,15 +160,20 @@ header h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellip
 .badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 5px; background: rgba(12, 14, 16, .82); font-size: 13px; font-weight: 500; }
 .corner { position: absolute; right: 8px; bottom: 8px; min-height: 26px; padding: 0 10px; background: rgba(12, 14, 16, .82); font-size: 13px; }
 
-/* The controls: one line of settings, and below it movement and presets. */
-.controls { flex: none; zoom: var(--s, 1); }
+/* The controls: one line of settings, and below it presets and movement, with the button between them that swaps their sides. */
+/* Their text grows less than their buttons: 1 px smaller at the usual size, 2 px when they are large, and nothing in a small window. */
+.controls { flex: none; zoom: var(--s, 1); --less: clamp(0px, (var(--s, 1) - .8) * 5px, 1.4px); font-size: calc(14px - var(--less)); }
+.controls h2 { font-size: inherit; }
 .inner { display: flex; flex-direction: column; gap: 6px; }
 .bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
 .bar button { min-height: 40px; padding: 2px 2px 3px; line-height: 1.2; white-space: nowrap; overflow: hidden; }
-.bar small { display: block; font-size: 12px; font-weight: 500; color: var(--soft); }
-.bar b { display: block; font-size: 15px; font-weight: 600; }
+.bar small { display: block; font-size: calc(12px - var(--less)); font-weight: 500; color: var(--soft); }
+.bar b { display: block; font-size: calc(15px - var(--less)); font-weight: 600; }
 .bar .open { background: var(--mode); box-shadow: inset 0 0 0 2px var(--mark); }
-.lower { display: grid; grid-template-columns: minmax(448px, 9fr) minmax(252px, 11fr); gap: 6px; }
+.lower { display: grid; grid-template-columns: minmax(252px, 11fr) 8px minmax(448px, 9fr); }
+.lower.move-left { grid-template-columns: minmax(448px, 9fr) 8px minmax(252px, 11fr); }
+.swap { position: relative; z-index: 1; }
+.swap button svg { width: 14px; height: 14px; }
 .panel { min-width: 0; padding: 7px 10px 8px; border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; gap: 5px; }
 .move { flex: 1; min-height: 0; display: flex; gap: 12px; }
 /* The arrows fill the height of the box. Their width is worked out in app.js. */
@@ -180,34 +186,34 @@ header h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellip
 .move-side input { height: 26px; }
 .rule { padding: 5px 0; border: 1px solid var(--raised); border-width: 1px 0; }
 .line { min-width: 0; display: flex; align-items: center; gap: 5px; }
-.name { flex: none; width: 66px; font-size: 12.5px; white-space: nowrap; }
+.name { flex: none; width: 66px; font-size: calc(12.5px - var(--less)); white-space: nowrap; }
 .speeds { flex: 1; min-width: 0; display: flex; gap: 4px; }
-.speeds button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: 12.5px; white-space: nowrap; }
+.speeds button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: calc(12.5px - var(--less)); white-space: nowrap; }
 .gear { flex: none; width: 24px; min-height: 28px; padding: 0; display: grid; place-items: center; background: transparent; color: var(--soft); }
 .gear[aria-expanded=true] { background: var(--mark); color: var(--on-mark); }
 .step { flex: none; min-width: 30px; min-height: 28px; padding: 0 6px; font-size: 17px; line-height: 1; touch-action: none; }
-.step.word { min-width: 52px; font-size: 13px; }
+.step.word { min-width: 52px; font-size: calc(13px - var(--less)); }
 .link { min-height: 24px; margin: -3px 0; padding: 0 4px; background: transparent; color: var(--mark); font-weight: 600; white-space: nowrap; }
 /* The list of presets is the only thing that scrolls, and only when there are more than fit. */
 .slot { min-width: 0; position: relative; display: grid; }
 .presets { flex: 1 1 0; min-height: max(100px, var(--presets, 0px)); margin: -2px -6px -2px -2px; padding: 2px 6px 2px 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); grid-auto-rows: 28px; align-content: start; gap: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8b959e transparent; }
-.presets button { min-width: 0; min-height: 0; padding: 0 4px; border-radius: 5px; font-size: 13px; line-height: 1.05; }
+.presets button { min-width: 0; min-height: 0; padding: 0 4px; border-radius: 5px; font-size: calc(13px - var(--less)); line-height: 1.05; }
 /* The options of one setting, over the presets. */
 .covered > :first-child { visibility: hidden; }
 .options { position: absolute; inset: 0; background: #262c31; box-shadow: inset 0 0 0 1px var(--line); }
 .options .between { align-items: center; }
-.options .between .clip { text-align: left; font-size: 13px; }
+.options .between .clip { text-align: left; font-size: calc(13px - var(--less)); }
 .options h2 { white-space: nowrap; }
 .shut { font-size: 15px; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; }
-.choices button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: 13px; white-space: nowrap; }
-.value { flex: none; min-width: 58px; font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.choices button { flex: 1 1 auto; min-height: 28px; padding: 0 4px; border-radius: 5px; font-size: calc(13px - var(--less)); white-space: nowrap; }
+.value { flex: none; min-width: 58px; font-size: calc(14px - var(--less)); font-weight: 600; text-align: right; white-space: nowrap; }
 .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 2px 18px; }
 .pairs > div { min-width: 0; display: flex; align-items: center; }
 .pairs .name { width: 62px; }
 .pairs .line { flex: 1; }
 .pairs :is(.step, input) { height: 24px; min-height: 24px; }
-.pairs .value { min-width: 48px; font-size: 13px; }
+.pairs .value { min-width: 48px; font-size: calc(13px - var(--less)); }
 .meter { flex: 1; min-width: 44px; height: 6px; border-radius: 3px; background: var(--ground); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--mark); }
 .canon { flex: 1; min-height: 200px; position: relative; border-radius: 8px; overflow: hidden; background: #101214; }
@@ -217,6 +223,7 @@ header h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellip
 .cover { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; overflow: hidden; background: rgba(8, 10, 12, .72); }
 .dialog { width: 460px; zoom: var(--s, 1); padding: 16px 18px; border-radius: 10px; background: #23282d; display: flex; flex-direction: column; gap: 12px; }
 .dialog h2 { font: 600 21px/1.1 'Barlow Semi Condensed', Barlow, sans-serif; }
+.dialog p { overflow-wrap: anywhere; }
 .dialog label, .label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .dialog label input { font-weight: 400; }
 .dialog select { width: 100%; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); font-weight: 400; font-size: 14px; }

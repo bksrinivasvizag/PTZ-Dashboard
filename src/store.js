@@ -72,7 +72,8 @@ class Store {
       const enc = c.passwordEnc;
       const password = await this.secret.decrypt(enc).catch(() => undefined);
       this.locked.delete(c.id);
-      if (password === undefined || c.passwordEnc !== enc || this.passwords.has(c.id)) return;
+      // Not when the login was changed, or the whole list was replaced, in the meantime.
+      if (password === undefined || this.data.cams.find((x) => x.id === c.id)?.passwordEnc !== enc || this.passwords.has(c.id)) return;
       this.passwords.set(c.id, password);
       if (this.secret.outdated?.(enc)) await (this.sealing = Promise.all([this.sealing, this.seal(c, password)]));
     }));
@@ -161,17 +162,43 @@ class Store {
     return JSON.stringify({ version: 1, halls: this.data.halls, cams: this.data.cams.map(({ id: i, name, address, hall, model }) => ({ id: i, name, address, hall, model })) }, null, 2);
   }
 
+  /** The halls and cameras in a saved list. */
+  readText(raw) {
+    try { return this.clean(JSON.parse(raw), false); } catch { throw new Error('That file is not a PTZ Dashboard backup or camera list.'); }
+  }
+
   importText(raw) {
-    let next;
-    try { next = this.clean(JSON.parse(raw), false); } catch { throw new Error('That file is not a PTZ Dashboard camera list.'); }
+    const next = this.readText(raw);
     // Keep logins already entered here for cameras that are also in the new list.
     for (const c of next.cams) {
       const old = this.data.cams.find((o) => o.address === c.address);
       if (old?.username) Object.assign(c, { id: old.id, username: old.username, passwordEnc: old.passwordEnc || null });
     }
+    this.replace(next);
+  }
+
+  /** The list as it was is kept beside the new one. */
+  replace(next) {
     if (fs.existsSync(this.file)) fs.copyFileSync(this.file, `${this.file}.before-import`);
     this.data = next;
     this.save();
+  }
+
+  /** The whole list with readable passwords, only for a locked backup. `without` has the names of cameras whose saved login could not be read here. */
+  backup() {
+    if (this.locked.size) throw new Error('The saved logins are still being read. Try again in a moment.');
+    const cams = this.data.cams.map(({ passwordEnc, ...c }) => (this.login(c.id) ? { ...c, password: this.passwords.get(c.id) } : c));
+    return { data: { version: 1, halls: this.data.halls, cams }, without: cams.filter((c) => c.username && c.password === undefined).map((c) => c.name) };
+  }
+
+  restore(raw) {
+    const next = this.clean(raw, true);
+    const passwords = new Map(raw.cams.filter((c) => c.username && typeof c.password === 'string').map((c) => [c.id, c.password]));
+    for (const c of next.cams) if (c.username) c.passwordEnc = null; // encrypted again below, with the key of this computer
+    this.replace(next);
+    this.locked.clear();
+    this.passwords = passwords;
+    this.sealing = Promise.all([this.sealing, ...next.cams.filter((c) => passwords.has(c.id)).map((c) => this.seal(c, passwords.get(c.id)))]);
   }
 }
 

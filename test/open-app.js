@@ -53,6 +53,8 @@ async function openApp(profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ptz-app-
   }, version);
   /** As if the app had looked by itself. */
   const findUpdate = () => app.evaluate(({ app: a }) => { process.mainModule.require(`${a.getAppPath()}/src/updates.js`).updater.checkForUpdates(); });
+  /** The file that the next windows for saving or opening a file answer with, or null for Cancel. */
+  const setFile = (file) => app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ canceled: !f, filePath: f }); dialog.showOpenDialog = async () => ({ canceled: !f, filePaths: f ? [f] : [] }); }, file);
   const finish = async () => {
     if (errors.length) results.push(`FAIL messages from the screen: ${[...new Set(errors)].join(' | ')}`);
     console.log(results.join('\n'));
@@ -60,7 +62,7 @@ async function openApp(profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ptz-app-
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
   };
-  return { app, page, profile, step, shot, button, dialog: page.getByRole('dialog'), nav: page.getByRole('navigation'), setDiscover, setScanEvery, menu, setUpdate, findUpdate, finish };
+  return { app, page, profile, step, shot, button, dialog: page.getByRole('dialog'), nav: page.getByRole('navigation'), setDiscover, setScanEvery, menu, setUpdate, findUpdate, setFile, finish };
 }
 
 module.exports = { openApp, until, wait, box, results };
