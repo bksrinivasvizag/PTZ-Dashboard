@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { fakeCamera } = require('./fake-camera');
 const { openApp, until, wait } = require('./open-app');
 
-const SIZES = [[1925, 934], [1332, 835], [764, 461], [1024, 846], [2400, 1250], [1500, 470], [780, 1000]]; // the third is the smallest the window can be
+const SIZES = [[1925, 934], [1332, 835], [764, 461], [1024, 846], [2400, 1250], [1500, 470], [780, 1000]]; // the third is the smallest the window can be on Windows; measured below, because the frame is thinner on a Mac
 const PARTS = (process.argv[4] || '').split(',');
 const [LAYOUTS, OPTIONS] = ['layouts', 'options'].map((p) => PARTS.includes(p));
 const PANEL = ['narrow', 'widest', 'hidden'].find((p) => PARTS.includes(p));
@@ -32,6 +32,8 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
     await until('all answer', () => page.evaluate((n) => document.querySelectorAll('nav .cam').length === n && !document.querySelector('nav .dot.wait'), upTo));
     assert.equal(await names(), upTo); if (PANEL === 'hidden') await button('Hide the side panel').click();
   };
+  SIZES[2] = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(...w.getMinimumSize()); return w.getContentSize(); });
+  console.log(`smallest window: ${SIZES[2].join(' x ')} inside`);
   const size = async ([w, h]) => { await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(...s), [w, h]); await until(`size ${w} x ${h}`, () => page.evaluate((s) => innerWidth === s[0] && innerHeight === s[1], [w, h])); await wait(130); };
 
   /** Everything that is wrong on the screen now. An empty list is good. */
