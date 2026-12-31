@@ -33,6 +33,12 @@ From version 0.6.0 on, the app updates itself. It looks for a new version when i
 9. **All settings:** Canon's own page for that camera, inside the app.
 10. **Edit camera:** on a camera's own screen, change its name, address, hall or login, or remove it. **Edit list** does the same for halls and cameras, and changes their order.
 11. **Backup, or everything on another computer:** **Edit list**, then **Back up**. This saves one file with all halls, cameras, their user names and passwords, and how the app is set up (speeds, layouts, sizes). You choose a password for the file. On the other computer, install the app and choose **Restore a backup** on the first screen, or **Edit list**, then **Restore**. Both are also in the **File** menu. To give someone the list without the logins, use File > Save camera list without logins; it is opened with **Restore** too.
+12. **Phone control:** see and control the cameras from a phone, a tablet or another computer, in its web browser. Choose **Phone control** in the side panel, switch on **Allow phones and other computers**, and scan the code with the phone's camera. For a computer, use **Copy link**. The phone needs no app, but it must be on the same network as this computer, and PTZ Dashboard must be open.
+    - Tap a small picture to control that camera. **Movement**, **Presets** and **Settings** work as on the computer, with the same speeds. **All pictures** shows every camera of the hall with its first presets.
+    - Hold a preset with your finger (on a computer: right-click it) to save the present position in it.
+    - Turn the phone sideways for the picture on the left and the controls on the right.
+    - On an iPhone or Android phone, **Add to Home Screen** in the browser's menu makes it open like an app.
+    - If this computer is on more than one network, choose under **Network** the one that the phone uses. A phone or computer elsewhere can use it through a private network such as ZeroTier.
 
 ## Good to know
 
@@ -47,6 +53,10 @@ From version 0.6.0 on, the app updates itself. It looks for a new version when i
 - If a stop does not reach the camera, it is sent again until the camera takes it.
 - A moving camera is stopped when you let go, open another camera, switch to another window or close the app. If the app freezes, it is stopped within about 1.5 seconds.
 - Camera passwords are stored encrypted on the computer. On a Mac, the key is in the app's own folder (`logins.key`), and only that user account can read it. So the Mac does not ask for its password, but anyone who can use that account could get to the camera logins.
+- Phone control is off until you switch it on, and then stays on when the app is opened again. Whoever has the code can move the cameras, use and save presets, and change picture settings. They can't add, change or remove cameras, and are never told a camera's address or login. **New code** shuts out everyone who has the old one.
+- The page is not encrypted (the browser may say "Not secure"), because it is a direct connection inside your own network. Use it on networks you trust, and don't open it to the internet.
+- If a phone loses its connection while it moves a camera, the camera is stopped within about 1.5 seconds. For phones the pictures are smaller, and when the connection is slow there are fewer of them, so they don't fall behind.
+- If the phone can't open the page: check that it is on the same network, not on mobile data or a guest network. On Windows, check that the firewall allows PTZ Dashboard.
 - A scan only asks each camera for its model and name. It never moves or changes a camera.
 
 ## Build
@@ -74,9 +84,12 @@ npm run build:mac      # on a Mac
 | `src/own-key.js` | Encrypts camera logins on a Mac |
 | `src/discover.js` | Finds cameras on the network |
 | `src/updates.js` | Finds, downloads and installs new versions |
+| `src/remote.js` | Phone control: serves the page, checks the code, takes commands |
+| `src/pictures.js` | Live pictures for phones: each camera opened once, in smaller sizes |
 | `src/main.js` | App window, safety stop, Canon's page |
-| `src/renderer/` | The screens |
-| `test/*-check.js` | Use the real app with simulated cameras. Each can run alone |
+| `src/renderer/` | The screens. `parts.js` is shared with the phone page |
+| `src/phone/` | The phone page |
+| `test/*-check.js`, `test/*-fit.js` | Use the real app with simulated cameras. Each can run alone. Those for the phone page need Edge or Chrome |
 | `test/update-check.js` | A real update. It replaces the installed app, so it only runs on GitHub |
 | `.github/workflows/release.yml` | Tests, builds and publishes a release on GitHub |
 | `build/mac-id.js` | Gives the Mac app its own ID, so macOS remembers its network permission |

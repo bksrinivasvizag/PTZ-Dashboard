@@ -1,7 +1,7 @@
 {
   "name": "ptz-dashboard",
   "productName": "PTZ Dashboard",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "View and control Canon PTZ cameras, grouped by hall",
   "author": "PTZ Dashboard",
   "private": true,
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
-    "test:app": "node test/app-check.js && node test/scan-check.js && node test/login-check.js && node test/fit-check.js && node test/fit-check.js \"\" \"\" narrow && node test/fit-check.js \"\" \"\" widest && node test/fit-check.js \"\" \"\" hidden && node test/fit-check.js \"\" \"\" options && node test/fit-check.js \"\" \"\" options,widest && node test/fit-check.js \"\" \"\" layouts && node test/fit-check.js \"\" \"\" layouts,widest",
+    "test:app": "node test/app-check.js && node test/scan-check.js && node test/login-check.js && node test/phone-check.js && node test/phone-fit.js && node test/fit-check.js && node test/fit-check.js \"\" \"\" narrow && node test/fit-check.js \"\" \"\" widest && node test/fit-check.js \"\" \"\" hidden && node test/fit-check.js \"\" \"\" options && node test/fit-check.js \"\" \"\" options,widest && node test/fit-check.js \"\" \"\" layouts && node test/fit-check.js \"\" \"\" layouts,widest",
     "fake-cameras": "node test/fake-camera.js",
     "build:win": "electron-builder --win --publish never",
     "build:mac": "electron-builder --mac --publish never"
@@ -20,7 +20,8 @@
     "bonjour-service": "^1.4.4",
     "electron-updater": "^6.8.11",
     "htm": "^3.1.1",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "electron": "^45.8.3",

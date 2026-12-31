@@ -1,15 +1,13 @@
-## New in 0.7.1
+## New in {version}
 
-- **A+ and A−**, above and below the ⇄ button, make the text of the controls larger or smaller. The pictures and the buttons keep their size, and the app remembers it.
+- **Phone control:** see and control the cameras from a phone, a tablet or another computer, in its web browser. Click **Phone control** in the side panel, switch it on, and scan the code with the phone's camera. The phone needs no app, only the same network.
+  - Live pictures, movement and zoom with your four speeds, presets, and all picture settings. **All pictures** shows every camera of the hall at once.
+  - Hold a preset with your finger to save the present position in it.
+  - It is off until you switch it on. Whoever has the code can control the cameras. **New code** shuts out everyone who has the old one. Phones never get the cameras' addresses or logins.
+  - If a phone loses its connection while it moves a camera, the camera stops within about 1.5 seconds.
+- After choosing **Manual** for iris, shutter or gain, the slider waits until the camera has switched. Before, a quick click on + could be refused.
 
-## New since 0.6.0
-
-- **Back up and Restore:** one file with all halls, cameras, their user names and passwords, and how the app is set up, for use on another computer. You choose a password for the file. Click **Edit list**, then **Back up** or **Restore**. On a new computer, **Restore a backup** is on the first screen.
-- **Presets are on the left and Movement is on the right.** The ⇄ button between them swaps the sides, and the app remembers it.
-- The text in the controls is a little smaller.
-- In the File menu, **Restore a backup or camera list** replaces "Open camera list".
-
-If you already have 0.6.0 or 0.7.0, this version installs itself when you close the app.
+If you already have 0.6.0 or newer, this version installs itself when you close the app.
 
 ## Download
 

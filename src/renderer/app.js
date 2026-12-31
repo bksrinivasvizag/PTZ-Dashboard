@@ -1,32 +1,13 @@
-import { html, render, Component } from '../../node_modules/htm/preact/standalone.module.js';
+import { html, render, Component, ARROW, HOUSE, PAD, SETTINGS, SPEEDS, usualSpeeds, valueText, hint, Hold, Measured, Presets, Fit, Icon, Slide, Modes, CameraScreen } from './parts.js';
 
 const ptz = window.ptz;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-const ARROW = 'M10 16 V4 M5 9 L10 4 L15 9';
 const GRIP = 'M7 5 H7.01 M13 5 H13.01 M7 10 H7.01 M13 10 H13.01 M7 15 H7.01 M13 15 H13.01';
-const HOUSE = 'M4 10 L10 4 L16 10 M6 9 V16 H14 V9';
 const MAC = /Mac/.test(navigator.userAgent);
+const WINDOWS = /Windows/.test(navigator.userAgent);
 const FOLD = 'M12 5 L7 10 L12 15';
 const SWAP = 'M4 7 H16 M13 4 L16 7 L13 10 M16 13 H4 M7 10 L4 13 L7 16';
 const GEAR = `M${Array.from({ length: 32 }, (_, i) => { const r = i % 4 < 2 ? 8.2 : 6, a = (i - 0.5) * Math.PI / 16; return `${(10 + r * Math.cos(a)).toFixed(1)} ${(10 + r * Math.sin(a)).toFixed(1)}`; }).join(' L')} Z M10 7.4 a2.6 2.6 0 1 0 .01 0`;
-const PAD = [['Move up left', -1, 1, -45], ['Move up', 0, 1, 0], ['Move up right', 1, 1, 45], ['Move left', -1, 0, -90], null, ['Move right', 1, 0, 90], ['Move down left', -1, -1, -135], ['Move down', 0, -1, 180], ['Move down right', 1, -1, 135]];
-const SHUTTER_MODES = { auto: 'Auto', speed: 'Speed', slow: 'Slow', clearscan: 'Clear scan', angle: 'Angle' };
-const WB_NAMES = { auto: 'Auto', manual: 'Manual', wb_a: 'Memory A', wb_b: 'Memory B', daylight: 'Daylight', tungsten: 'Tungsten', kelvin: 'Kelvin' };
-// The line of settings under the pictures. A click on one opens all its options.
-const SETTINGS = [['focus', 'Focus'], ['iris', 'Iris'], ['shutter', 'Shutter'], ['gain', 'Gain'], ['wb', 'White balance'], ['tint', 'Tint'], ['black', 'Black level']];
-const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
-// The speeds of the arrows and of the zoom buttons. Everyone can change them with the gear; these are the values at the start.
-const SPEEDS = {
-  move: { title: 'Move speeds', names: ['Slow', 'Medium', 'Fast', 'Very fast'], usual: [3, 6, 20, 50], unit: '°/s', values: [...steps(0.5, 10, 0.5), ...steps(11, 30, 1), ...steps(35, 100, 5)] },
-  zoom: { title: 'Zoom speeds', names: ['Slow', 'Medium', 'Fast'], usual: [13, 38, 79], unit: '%', values: steps(1, 100, 1) }
-};
-const usualSpeeds = (saved) => Object.fromEntries(Object.entries(SPEEDS).map(([k, { usual, values }]) => [k, usual.map((v, i) => (values.includes(saved?.[k]?.[i]) ? saved[k][i] : v))]));
-const signed = (v) => (v > 0 ? `+${v}` : String(v).replace('-', '−'));
-// What a preset can hold: the camera's word for it, the name on screen, and what it covers.
-const PARTS = [['ptz', 'Position and zoom'], ['focus', 'Focus'], ['exp', 'Exposure', 'iris, shutter, gain'], ['wb', 'White balance'], ['cp', 'Color and sharpness'], ['is', 'Stabilizer']];
-const holding = (p) => PARTS.filter(([k]) => p.holds.includes(k)).map(([, name]) => name.toLowerCase()).join(', ');
-const hint = (p) => `${p.name}${p.holds.length ? `\nHolds: ${holding(p)}` : ''}\nRight-click to save here`;
-const QUIET_MS = 3000; // the camera moves iris, gain and shutter smoothly, for up to 1.7 s; show the chosen value meanwhile
 
 // How the app is set up on this computer: whether "With controls" is in use, which cameras were added to or left out of
 // each hall there, how they are arranged, the width of the side panel, the sides of presets and movement, and the speeds.
@@ -80,13 +61,6 @@ const LAYOUTS = [
   ['large', 'One large', 'the camera you control', [[1, 1, 15, 14], [18, 1, 5, 4], [18, 6, 5, 4], [18, 11, 5, 4]]]
 ];
 
-const show = {
-  iris: (v) => `f/${(v / 100).toFixed(v < 1000 ? 1 : 0)}`,
-  gain: (v) => `${v / 10} dB`,
-  shutter: (v, mode) => (mode === 'clearscan' ? `${(v / 100).toFixed(2)} Hz` : mode === 'angle' ? `${v / 100}°` : `1/${v}`)
-};
-const valueText = (what, s) => (!s ? '' : s.mode === 'auto' || s.value === null ? 'Auto' : show[what](s.value, s.mode));
-
 /** A live picture. The stream is closed when the picture leaves the screen. */
 class Live extends Component {
   state = { n: 0, waiting: true };
@@ -103,34 +77,7 @@ class Live extends Component {
   }
 }
 
-/** A button that acts for as long as it is held, by mouse, touch or keyboard. */
-class Hold extends Component {
-  start = () => {
-    if (this.timer || this.props.disabled) return;
-    this.props.onStart();
-    this.timer = setInterval(this.props.onStart, 500);
-  };
-  stop = () => { if (!this.timer) return; clearInterval(this.timer); this.timer = null; this.props.onStop(); };
-  componentDidMount() { window.addEventListener('blur', this.stop); }
-  componentWillUnmount() { window.removeEventListener('blur', this.stop); this.stop(); }
-  render({ label, cls, disabled, children }) {
-    const press = (e) => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); this.start(); } };
-    const key = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); this.start(); } };
-    return html`<button type="button" class="hold ${cls || ''}" aria-label=${label} title=${label} disabled=${disabled}
-      onPointerDown=${press} onPointerUp=${this.stop} onPointerCancel=${this.stop} onLostPointerCapture=${this.stop} onKeyDown=${key} onKeyUp=${this.stop} onBlur=${this.stop}>${children}</button>`;
-  }
-}
-
 // The picture and all its options are always on screen together. Only a long list of presets scrolls.
-
-/** Knows the size of its own box. */
-class Measured extends Component {
-  state = { w: 0, h: 0 };
-  keep = (el) => { this.box = el; };
-  componentDidMount() { this.watch = new ResizeObserver(([e]) => this.setState({ w: e.contentRect.width, h: e.contentRect.height })); this.watch.observe(this.box); }
-  componentWillUnmount() { this.watch.disconnect(); }
-}
-
 
 /** All pictures of a hall on one screen. When they get too small for preset buttons, only the name stays below them. */
 class Pictures extends Measured {
@@ -144,26 +91,6 @@ class Pictures extends Measured {
   }
 }
 
-/** Every preset as a button. This list is the only thing that scrolls, when there are more than fit. */
-class Presets extends Component {
-  keep = (el) => { this.box = el; };
-  show = () => this.box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
-  componentDidMount() { this.show(); }
-  componentDidUpdate(old) { if (old.current !== this.props.current) this.show(); }
-  render({ list, current, off, pick, save }) {
-    return html`<div class="presets" ref=${this.keep} data-count=${list.length}>${list.map((p) => html`<button type="button" key=${p.n} title=${hint(p)} disabled=${off} class=${current === p.n ? 'on' : ''} aria-pressed=${current === p.n} onClick=${() => pick(p.n)} onContextMenu=${(e) => { e.preventDefault(); save(p.n); }}><span>${p.name}</span></button>`)}</div>`;
-  }
-}
-
-/** Runs `layout` on its box when it appears, when its size changes, and when `content` changes. */
-class Fit extends Component {
-  keep = (el) => { this.box = el; };
-  run = () => this.props.layout(this.box);
-  componentDidMount() { this.watch = new ResizeObserver(this.run); this.watch.observe(this.box); this.run(); }
-  componentDidUpdate(old) { if (old.content !== this.props.content) this.run(); }
-  componentWillUnmount() { this.watch.disconnect(); }
-  render({ as = 'div', cls, label, width, children }) { return html`<${as} class=${cls} aria-label=${label} style=${width ? { width: `${width}px` } : null} ref=${this.keep}>${children}<//>`; }
-}
 const MOST = 1.35; // controls become this much larger, when there is room that the pictures can't use
 /** Sets the largest scale between `least` and `most` that is ok, in steps of 0.03. The style sheet uses it as `zoom: var(--s)`. Returns it, or 0 when none is ok. */
 function scale(box, name, least, most, ok) {
@@ -247,26 +174,9 @@ const layoutDesk = (layout, share, text, bar = NAME) => (box) => {
 /** A window on top: smaller when it would not fit. */
 const layoutDialog = (box) => scale(box, '--s', 0.45, 1, () => heightOf(box.firstElementChild) <= box.clientHeight - 16);
 
-const Icon = ({ path, turn = 0 }) => html`<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style=${{ transform: `rotate(${turn}deg)` }}><path d=${path} /></svg>`;
-/** −, a slider and +. With `values`, the slider moves along that list; otherwise from `min` to `max`. */
-function Slide({ name, value, choices, off, set, text }) {
-  const { values, min = 0, step = 1 } = choices || {};
-  const most = values ? values.length - 1 : choices?.max ?? 1, least = values ? 0 : min;
-  // A list can run from high to low (the angles do), and the value can be between two of its steps.
-  const at = values ? values.reduce((best, v, i) => (Math.abs(v - value) < Math.abs(values[best] - value) ? i : best), 0) : value ?? 0;
-  const locked = off || !choices;
-  const go = (i) => { const to = Math.min(most, Math.max(least, i)); const v = values ? values[to] : to; if (v !== value) set(v); };
-  return html`<div class="line"><button type="button" class="step" aria-label=${`${name} down`} disabled=${locked} onClick=${() => go(at - step)}>−</button>
-    <input type="range" aria-label=${name} min=${least} max=${most} step=${step} value=${at} disabled=${locked} onInput=${(e) => go(Number(e.target.value))} />
-    <button type="button" class="step" aria-label=${`${name} up`} disabled=${locked} onClick=${() => go(at + step)}>+</button><span class="value num">${text}</span></div>`;
-}
-/** Buttons of which one is on. Each option is [value, name]. */
-const Choices = ({ label, options, value, pick, disabled, children }) => html`<div class="choices" role="group" aria-label=${label}>${options.map(([v, name]) => html`<button type="button" key=${v} class=${v === value ? 'on' : ''} aria-pressed=${v === value} disabled=${disabled} onClick=${() => pick(v)}>${name}</button>`)}${children}</div>`;
-/** Each option is [value, name, shorter name for a small window]. */
-const Modes = ({ label, options, value, pick, disabled }) => html`<div class="modes" role="group" aria-label=${label}>${options.map(([v, name, brief]) => html`<button type="button" key=${v} aria-label=${name} aria-pressed=${v === value} disabled=${disabled} onClick=${() => pick(v)}>${brief ? html`<span class="long">${name}</span><span class="brief">${brief}</span>` : name}</button>`)}</div>`;
-
-class App extends Component {
-  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, text: 0, moveLeft: false, layouts: {}, menu: false };
+class App extends CameraScreen {
+  link = ptz;
+  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, text: 0, moveLeft: false, layouts: {}, menu: false, phone: null };
   active = null;
 
   async componentDidMount() {
@@ -279,6 +189,8 @@ class App extends Component {
     ptz.on('scan', (scan) => this.setScan(scan));
     ptz.on('update', (update) => this.setUpdate(update));
     ptz.on('update-open', this.openUpdates);
+    ptz.on('phone', (phone) => this.setState({ phone }));
+    ptz.on('phone-open', () => { if (!this.state.dialog) this.openPhone(); });
     ptz.on('backup-open', (what) => { if (!this.state.dialog) this[what === 'save' ? 'startBackup' : 'startRestore'](); });
     ptz.on('need-login', (id) => { if (!this.state.dialog && id === this.controlled()?.id) this.editCamera(id, 'This camera asks for a login.'); });
     ptz.on('canon-failed', () => this.setState({ canonFailed: true }));
@@ -287,7 +199,7 @@ class App extends Component {
     window.addEventListener('pointerdown', (e) => { if (this.state.menu && !e.target.closest?.('.menu-box')) this.setState({ menu: false }); }, true);
     const r = await ptz.call('start');
     if (!r.ok) return;
-    this.setState({ ready: true, unlocking: r.value.unlocking, update: r.value.update, ...fromView(savedView()), status: Object.fromEntries(r.value.status.map((s) => [s.id, s])) });
+    this.setState({ ready: true, unlocking: r.value.unlocking, update: r.value.update, phone: r.value.phone, ...fromView(savedView()), status: Object.fromEntries(r.value.status.map((s) => [s.id, s])) });
     this.setConfig(r.value.config);
     this.setScan(r.value.scan);
     if (r.value.problem) this.say(r.value.problem, 12000);
@@ -298,6 +210,7 @@ class App extends Component {
     const active = this.controlled()?.id || null;
     if (active !== this.active) { this.active = active; ptz.call('camera:active', active); }
     if (VIEW_PARTS.some((k) => this.state[k] !== before[k])) localStorage.setItem(VIEW_KEY, JSON.stringify(viewOf(this.state)));
+    if (this.state.speeds !== before.speeds) ptz.call('speeds', this.state.speeds); // phones use the same
     // Only when a dialog opens. Doing this on every redraw would pull the cursor out of the box being typed in.
     if (this.state.dialog && !before.dialog) document.querySelector(this.state.dialog.kind === 'update' ? '.dialog .outline' : '.dialog input')?.focus();
   }
@@ -339,37 +252,6 @@ class App extends Component {
     this.setState({ dialog: null });
     this.call(this.state.update.manual ? 'update:page' : 'update:restart');
   };
-  say(toast, ms = 2600) { clearTimeout(this.toastTimer); this.setState({ toast }); this.toastTimer = setTimeout(() => this.setState({ toast: '' }), ms); }
-  async call(name, ...args) {
-    const r = await ptz.call(name, ...args);
-    if (!r.ok) this.say(r.error, 4000);
-    return r;
-  }
-  send = async (id, name, args) => {
-    const r = await this.call('camera:send', id, name, args);
-    // Refused: go back to what the camera really has.
-    if (!r.ok) this.setState((s) => ({ picks: Object.fromEntries(Object.entries(s.picks).filter(([k]) => !k.startsWith(`${id}.`))) }));
-    return r;
-  };
-
-  // ---- The value to show: what was just chosen, until the camera reports it ----
-  choose(id, key, value) {
-    const until = Date.now() + QUIET_MS;
-    this.setState((s) => ({ picks: { ...s.picks, [`${id}.${key}`]: { value, until } } }));
-    setTimeout(() => this.forceUpdate(), QUIET_MS + 50);
-  }
-  chosen(id, key, actual) { const p = this.state.picks[`${id}.${key}`]; return p && p.until > Date.now() ? p.value : actual; }
-
-  camState(id) {
-    const st = this.state.status[id]?.state;
-    if (!st) return null;
-    const over = (what) => st[what] && { ...st[what], mode: this.chosen(id, `${what}Mode`, st[what].mode), value: this.chosen(id, what, st[what].value) };
-    const plain = (what) => st[what] && { ...st[what], value: this.chosen(id, what, st[what].value) };
-    return { ...st, tint: plain('tint'), black: plain('black'), iris: over('iris'), shutter: over('shutter'), gain: over('gain'), zoom: { ...st.zoom, percent: this.chosen(id, 'zoom', st.zoom.percent) },
-      focus: st.focus && { ...st.focus, mode: this.chosen(id, 'focusMode', st.focus.mode) },
-      wb: st.wb && { ...st.wb, mode: this.chosen(id, 'wbMode', st.wb.mode), kelvin: this.chosen(id, 'kelvin', st.wb.kelvin) } };
-  }
-
   // ---- Moving around ----
   openHall(hall) { this.leaveCamera(); this.setState((s) => ({ view: 'grid', open: null, hall, size: s.size === 'desk' ? 'desk' : hall === 'all' ? 'small' : 'big' })); }
   openCam(cam) {
@@ -437,8 +319,6 @@ class App extends Component {
     if (c) this.setState({ dialog: { kind: 'camera', isNew: false, form: { ...c, password: '' }, error, confirmed: true, newHall: null } });
   };
   editHall = (h) => this.setState({ dialog: { kind: 'hall', form: { ...h }, error: '' } });
-  patchDialog = (p) => this.setState((s) => (s.dialog ? { dialog: { ...s.dialog, ...p } } : null));
-  setForm = (k) => (e) => this.patchDialog({ error: '', form: { ...this.state.dialog.form, [k]: e.target.value }, ...(k === 'address' ? { confirmed: !this.state.dialog.isNew } : {}) });
   async find() {
     // Keeps looking for about 30 seconds: the first try finds nothing while Windows Firewall is still asking.
     const mine = this.search = (this.search || 0) + 1;
@@ -562,26 +442,6 @@ class App extends Component {
     const r = await ptz.call('hall:remove', this.state.dialog.form.id);
     if (r.ok) this.setState({ dialog: null }); else this.patchDialog({ error: r.error });
   };
-  /** The form for saving to preset n, or to a new one. An existing preset starts with what it holds now, so a color preset stays a color preset. */
-  presetForm(cam, n) {
-    const old = this.state.status[cam]?.state?.presets.find((p) => p.n === n);
-    return { n: old ? n : null, form: { name: old?.name || '' }, parts: Object.fromEntries((old?.holds.length ? old.holds : ['ptz']).map((k) => [k, true])), error: '' };
-  }
-  askPreset(cam, n = null) { this.setState({ dialog: { kind: 'preset', cam, ...this.presetForm(cam, n) } }); }
-  savePreset = async (e) => {
-    e.preventDefault();
-    const { cam, n, form, parts, busy } = this.state.dialog;
-    if (busy) return;
-    const name = form.name.trim();
-    this.patchDialog({ busy: true, error: '' });
-    const r = await ptz.call('camera:send', cam, 'savePreset', { n, label: name, parts: PARTS.map(([k]) => k).filter((k) => parts[k]) });
-    if (!r.ok) return this.patchDialog({ busy: false, error: r.error });
-    this.setState((s) => ({ dialog: null, preset: { ...s.preset, [cam]: r.value } }));
-    this.say(`Saved: ${name}`);
-  };
-
-  recall(id, n) { this.setState((s) => ({ preset: { ...s.preset, [id]: n } })); this.send(id, 'preset', { n }); }
-  moved(id) { if (this.state.preset[id]) this.setState((s) => ({ preset: { ...s.preset, [id]: null } })); }
 
   // ---- Screens ----
   render() {
@@ -642,6 +502,7 @@ class App extends Component {
       ${s.editing ? html`<div class="scan"><div class="scan-line"><button type="button" class="outline" onClick=${this.startBackup}>Back up</button><button type="button" class="outline" onClick=${this.startRestore}>Restore</button></div>
         <span class="soft">Halls, cameras and logins</span></div>` : html`<div class="scan"><div class="scan-line"><button type="button" class="outline" disabled=${running} aria-label=${running ? 'Scanning…' : 'Scan for new cameras'} title=${brief || next ? 'Scan for new cameras' : null} onClick=${this.scanNow}>${running ? (brief || next ? 'Scan…' : 'Scanning…') : brief || next ? 'Scan' : 'Scan for new cameras'}</button>${next && html`<button type="button" class="outline news" aria-label=${`Update to version ${next}`} title=${`Update to version ${next}`} onClick=${this.openUpdates}>Update</button>`}</div>
         <span class="soft num">${at ? `Last scan ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, every 10 min` : 'Scans every 10 min'}</span></div>`}
+      <div class="nav-foot"><button type="button" class="outline" aria-label="Phone control" title=${s.phone?.on ? 'Phone control is on' : 'Control the cameras from a phone'} onClick=${this.openPhone}>${brief ? 'Phone' : 'Phone control'}${s.phone?.on && html`<span class="dot"></span>`}</button></div>
       <div class="nav-foot"><button type="button" class="outline" aria-label="Add camera" title=${brief ? 'Add camera' : null} onClick=${this.addCamera}>${brief ? 'Add' : 'Add camera'}</button><button type="button" class="outline" aria-label=${s.editing ? 'Done' : 'Edit list'} title=${brief ? 'Edit list' : null} aria-pressed=${s.editing} onClick=${() => this.setState({ editing: !s.editing })}>${s.editing ? 'Done' : brief ? 'Edit' : 'Edit list'}</button></div>
     <//>`;
   }
@@ -787,14 +648,6 @@ class App extends Component {
       <//>`}`;
   }
 
-  /** The value of one setting, as short as it can be. */
-  settingText(k, c) {
-    if (k === 'focus') return c.focus.mode === 'auto' ? 'Auto' : 'Manual';
-    if (k === 'wb') return c.wb.mode === 'kelvin' && c.wb.kelvin ? `${c.wb.kelvin} K` : WB_NAMES[c.wb.mode] || c.wb.mode;
-    if (k === 'tint' && c.wb?.mode === 'manual') return '–';
-    return k === 'tint' || k === 'black' ? signed(c[k].value) : valueText(k, c[k]);
-  }
-
   /** Everything for one camera: a line of settings, and below it presets on the left and movement on the right, or the other way round. An opened setting takes the place of the presets. */
   controls(cam, name, c, off) {
     const { open, moveLeft } = this.state;
@@ -875,34 +728,21 @@ class App extends Component {
     return frame(title, name, this.setting(open, title, id, c, off));
   }
 
-  setting(what, title, id, c, off) {
-    const d = c[what];
-    const slide = (value, choices, set, text, locked) => html`<${Slide} name=${title} value=${value} choices=${choices} off=${off || locked} set=${set} text=${text} />`;
-    const put = (command, args) => (value) => { this.choose(id, what, value); this.send(id, command, { ...args, value }); };
-    if (what === 'focus') {
-      const auto = d.mode === 'auto';
-      const hold = (dir, label) => html`<${Hold} label=${dir < 0 ? 'Focus nearer' : 'Focus farther'} cls="step word" disabled=${off || auto} onStart=${() => this.send(id, 'focus', { dir })} onStop=${() => this.send(id, 'focus', { dir: 0 })}>${label}<//>`;
-      return html`<${Choices} label="Focus mode" value=${d.mode} disabled=${off} options=${[['auto', 'Auto'], ['manual', 'Manual']]} pick=${(mode) => { this.choose(id, 'focusMode', mode); this.send(id, 'focusMode', { mode }); }}><button type="button" disabled=${off || auto} onClick=${() => this.send(id, 'focusOnce')}>Focus once</button><//>
-        <div class="line">${hold(-1, 'Near')}<span class="meter" title="Focus position"><i style=${{ width: `${d.percent}%`, opacity: auto ? 0.4 : 1 }}></i></span>${hold(1, 'Far')}</div>`;
-    }
-    if (what === 'wb') {
-      const kelvin = d.mode === 'kelvin';
-      return html`<${Choices} label="White balance mode" value=${d.mode} disabled=${off} options=${d.modes.map((m) => [m, WB_NAMES[m] || m])} pick=${(mode) => { this.choose(id, 'wbMode', mode); this.send(id, 'wbMode', { mode }); }} />
-        ${d.choices && html`<${Slide} name="Kelvin" value=${d.kelvin} choices=${d.choices} off=${off || !kelvin} set=${(value) => { this.choose(id, 'kelvin', value); this.send(id, 'kelvin', { value }); }} text=${kelvin && d.kelvin ? `${d.kelvin} K` : ''} />`}`;
-    }
-    if (what === 'tint' && c.wb?.mode === 'manual') return html`<p class="soft">Tint is not used while white balance is Manual.</p>`;
-    if (what === 'tint' || what === 'black') return slide(d.value, d.choices, put(what), signed(d.value));
-    const auto = d.mode === 'auto';
-    return html`<${Choices} label=${`${title} mode`} value=${d.mode} disabled=${off} options=${what === 'shutter' ? d.modes.map((m) => [m, SHUTTER_MODES[m] || m]) : [['auto', 'Auto'], ['manual', 'Manual']]} pick=${(mode) => { this.choose(id, `${what}Mode`, mode); this.send(id, 'exposureMode', { what, mode }); }} />
-      ${slide(d.value, d.choices, put('exposureValue', { what }), auto ? '' : valueText(what, d), auto)}`;
-  }
-
   // ---- Dialogs ----
+  // ---- Phone control ----
+  openPhone = async () => {
+    const r = await this.call('phone:get'); // the networks can have changed
+    if (r.ok) this.setState({ phone: r.value, dialog: { kind: 'phone', error: '' } });
+  };
+  setPhone = async (change) => { this.patchDialog({ busy: true, sure: false }); const r = await this.call('phone:set', change); this.patchDialog({ busy: false }); if (r.ok) this.setState({ phone: r.value }); };
+  newCode = () => (this.state.phone.phones && !this.state.dialog.sure ? this.patchDialog({ sure: true }) : this.setPhone({ renew: true }));
+  copyLink = async () => { const r = await this.call('phone:copy'); if (r.ok) this.say('Link copied. Whoever has it can control the cameras.', 4000); };
+
   dialog() {
     const d = this.state.dialog;
     const close = () => this.setState({ dialog: null });
     const wide = d.kind === 'choose' ? this.state.cams.length > 6 : d.kind === 'camera' && this.fresh(d.found || []).length > 2;
-    const frame = (title, submit, body, actions, does = 'Save', not = 'Cancel', busy = false) => html`<${Fit} cls="cover" layout=${layoutDialog} content=${d.kind === 'update' ? this.updateText() : d}><form class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${submit}><h2>${title}</h2>${body}<div class="error" role="alert">${d.error}</div><div class="actions">${actions}<button type="button" class="outline" onClick=${close}>${not}</button><button type="submit" class="main-action" disabled=${busy}>${d.kind === 'camera' && d.isNew ? (d.confirmed ? 'Add anyway' : 'Add camera') : does}</button></div></form><//>`;
+    const frame = (title, submit, body, actions, does = 'Save', not = 'Cancel', busy = false) => html`<${Fit} cls="cover" layout=${layoutDialog} content=${d.kind === 'update' ? this.updateText() : d.kind === 'phone' ? this.state.phone : d}><form class="dialog ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${submit}><h2>${title}</h2>${body}<div class="error" role="alert">${d.error}</div><div class="actions">${actions}${not && html`<button type="button" class="outline" onClick=${close}>${not}</button>`}<button type="submit" class="main-action" disabled=${busy}>${d.kind === 'camera' && d.isNew ? (d.confirmed ? 'Add anyway' : 'Add camera') : does}</button></div></form><//>`;
 
     if (d.kind === 'update') {
       const { version, manual, auto, status } = this.state.update;
@@ -911,6 +751,20 @@ class App extends Component {
         <p role="status">${this.updateText()}${next && !manual && html` With <strong>Restart now</strong>, the app closes and opens again in a few seconds. The cameras stay as they are, but you can’t control them from here meanwhile.`}</p>
         <label class="check"><input type="checkbox" checked=${auto} onChange=${(e) => this.call('update:auto', e.target.checked)} /><span>${manual ? 'Look for new versions automatically' : 'Install new versions automatically'}<span class="note">${manual ? 'When the app opens and every 4 hours.' : 'Downloads in the background, and installs when you close the app.'}</span></span></label>`,
       null, !next ? 'Check now' : manual ? 'Open download page' : 'Restart now', next ? 'Later' : 'Close', !next && ['checking', 'downloading'].includes(status));
+    }
+
+    if (d.kind === 'phone') {
+      const { on, error, phones, networks, network, qr } = this.state.phone;
+      return frame('Phone control', (e) => { e.preventDefault(); close(); }, html`
+        <label class="phone-line">Allow phones and other computers<input type="checkbox" class="switch" role="switch" checked=${on} disabled=${!!d.busy} onChange=${(e) => this.setPhone({ on: e.target.checked })} /></label>
+        ${error && html`<p class="error">${error}</p>`}
+        ${!on && !error && html`<p class="soft">See and control the cameras from a phone, a tablet or another computer, in its web browser. No app is needed there. This computer and PTZ Dashboard must be on.</p>`}
+        ${on && networks.length > 0 && html`<label class="phone-line">Network<select value=${network} onChange=${(e) => this.setPhone({ network: e.target.value })}>${networks.map((n) => html`<option key=${n.id} value=${n.id}>${n.name}, ${n.address}</option>`)}</select></label>`}
+        ${on && !qr && html`<p>This computer is not on a network now.</p>`}
+        ${on && qr && html`<div class="code"><svg viewBox=${`-4 -4 ${qr.size + 8} ${qr.size + 8}`} role="img" aria-label="Code to scan with a phone" shape-rendering="crispEdges"><path d=${qr.path} /></svg>
+          <div><p>Scan this with the phone’s camera. The phone must be on the same network.${WINDOWS && ' If Windows asks about the network, choose Allow.'}</p><p class="soft">Whoever has this code can control the cameras. “New code” shuts out everyone who has the old one.</p>
+          <p role="status"><span class="dot ${phones ? '' : 'wait'}"></span>${phones ? `${phones} connected now` : 'No phone connected'}</p></div></div>`}`,
+      on && html`<span class="first"><button type="button" class="outline" disabled=${!!d.busy} onClick=${this.newCode}>${d.sure ? 'Shut out everyone?' : 'New code'}</button><button type="button" class="outline" disabled=${!qr} onClick=${this.copyLink}>Copy link</button></span>`, 'Done', null);
     }
 
     if (d.kind === 'backup') return frame('Back up', this.saveBackup, html`
@@ -925,15 +779,7 @@ class App extends Component {
         ${have > 0 && html`<p>This replaces the halls and cameras on this computer (${camerasText(have)}).</p>`}`, null, d.busy ? 'Restoring…' : have ? 'Replace and restore' : 'Restore', 'Cancel', d.busy);
     }
     if (d.kind === 'hall') return frame('Edit hall', this.saveHall, html`<label>Hall name<input type="text" maxlength="40" value=${d.form.name} onInput=${this.setForm('name')} /></label>`, html`<button type="button" class="outline away" onClick=${this.removeHall}>Remove hall</button>`);
-    if (d.kind === 'preset') {
-      const st = this.state.status[d.cam]?.state;
-      const old = st?.presets.find((p) => p.n === d.n);
-      return frame('Save preset', this.savePreset, html`
-        <div class="two"><label>Save to<select value=${d.n ?? ''} onChange=${(e) => this.patchDialog(this.presetForm(d.cam, Number(e.target.value) || null))}>${(st?.freeSlot || d.n === null) && html`<option value="">New preset</option>`}${st?.presets.map((p) => html`<option key=${p.n} value=${p.n}>${p.n}: ${p.name}</option>`)}</select></label>
-          <label>Preset name<input type="text" maxlength="32" value=${d.form.name} onInput=${this.setForm('name')} /></label></div>
-        <fieldset><legend>What to save, as it is on the camera now</legend>${PARTS.map(([k, name, note]) => html`<label key=${k} class="check"><input type="checkbox" checked=${!!d.parts[k]} onChange=${(e) => this.patchDialog({ error: '', parts: { ...d.parts, [k]: e.target.checked } })} /><span>${name}${note && html`<span class="note">${note}</span>`}</span></label>`)}</fieldset>
-        <p class="soft">${old ? `Replaces ${old.name}, which holds ${holding(old) || 'other settings'} now. What is not ticked is removed from it.` : 'Using this preset later changes only what is ticked.'}</p>`);
-    }
+    if (d.kind === 'preset') return frame('Save preset', this.savePreset, this.presetFields(d));
 
     if (d.kind === 'choose') return frame('Choose cameras', this.saveChosen, html`<div class="choose">${this.state.halls.map((h) => {
       const cams = this.state.cams.filter((c) => c.hall === h.id);
@@ -946,7 +792,7 @@ class App extends Component {
     return frame(d.isNew ? 'Add camera' : 'Edit camera', this.saveCamera, html`
       ${d.isNew && html`<div class="label founds"><span>Found on the network</span>
         ${d.found === null ? html`<span class="soft">Looking for cameras…</span>` : fresh.length ? fresh.map((f) => html`<button type="button" key=${f.address} class="outline found" onClick=${() => use(f)}><span class="num clip">${f.name ? `${f.name}, ` : ''}${f.model}, ${f.address}</span><b>Use this</b></button>`) : d.looking ? html`<span class="soft">No new cameras yet. Still looking…</span>` : html`<div class="line"><span class="soft clip">No new cameras found.</span><button type="button" class="outline" onClick=${() => this.find()}>Look again</button></div>`}</div>`}
-      <div class="two"><label>Camera name<input type="text" maxlength="40" value=${d.form.name} onInput=${this.setForm('name')} /></label><label>IP address<input type="text" value=${d.form.address} onInput=${this.setForm('address')} /></label></div>
+      <div class="two"><label>Camera name<input type="text" maxlength="40" value=${d.form.name} onInput=${this.setForm('name')} /></label><label>IP address<input type="text" value=${d.form.address} onInput=${this.setForm('address', { confirmed: !d.isNew })} /></label></div>
       <div class="label">Hall<div class="picks">${this.state.halls.map((h) => html`<button type="button" key=${h.id} class=${d.newHall === null && d.form.hall === h.id ? 'on' : ''} aria-pressed=${d.newHall === null && d.form.hall === h.id} onClick=${() => this.patchDialog({ newHall: null, form: { ...d.form, hall: h.id } })}>${h.name}</button>`)}<button type="button" class=${d.newHall !== null ? 'on' : 'outline'} aria-pressed=${d.newHall !== null} onClick=${() => this.patchDialog({ newHall: `Hall ${this.state.halls.length + 1}` })}>New hall</button></div>
         ${d.newHall !== null && html`<input type="text" aria-label="New hall name" maxlength="40" value=${d.newHall} onInput=${(e) => this.patchDialog({ newHall: e.target.value, error: '' })} />`}</div>
       <div class="two"><label>Camera user name<input type="text" autocomplete="off" placeholder="Only if it asks" value=${d.form.username} onInput=${this.setForm('username')} /></label><label>Password<input type="password" autocomplete="off" placeholder=${d.form.hasPassword ? 'Saved' : ''} value=${d.form.password} onInput=${this.setForm('password')} /></label></div>`,

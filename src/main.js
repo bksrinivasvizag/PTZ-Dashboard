@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, WebContentsView, ipcMain, dialog, Menu, net, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, clipboard, dialog, Menu, nativeImage, net, safeStorage, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { CameraClient, parseAddress } = require('./camera');
@@ -7,6 +7,9 @@ const { Store } = require('./store');
 const { ownKey } = require('./own-key');
 const backup = require('./backup');
 const discover = require('./discover');
+const { Pictures } = require('./pictures');
+const { Remote, networks, newKey } = require('./remote');
+const qrcode = require('qrcode-generator');
 const { createUpdates, makeUpdater, RELEASES } = require('./updates');
 
 const FAST_MS = 1000; // the camera that is open
@@ -44,6 +47,12 @@ async function unlockLogins() {
 }
 
 const toScreen = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send(channel, data); };
+const configChanged = () => { toScreen('config', store.view()); remote.send('config', phoneConfig()); };
+
+// ---- What the app is told to remember, apart from the cameras ----
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function settings() { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {}; } catch { return {}; } } // never changed
+const keepSettings = (more) => fs.writeFileSync(settingsFile(), JSON.stringify({ ...settings(), ...more }), { mode: 0o600 });
 
 // ---- Camera connections ----
 function connect(cam) {
@@ -57,6 +66,7 @@ function disconnect(id) {
   const e = live.get(id);
   if (!e) return;
   live.delete(id);
+  pictures.drop(id);
   clearTimeout(e.timer);
   if (e.hold) { clearTimeout(e.hold); e.client.stopAll().finally(() => e.client.close()); } else e.client.close();
 }
@@ -75,10 +85,11 @@ async function check(id, forceFull = false) {
   }
   if (live.get(id) !== e) return;
   Object.assign(e.status, next);
-  if (next.online && store.setModel(id, next.state.model)) toScreen('config', store.view());
+  if (next.online && store.setModel(id, next.state.model)) configChanged();
   toScreen('status', e.status);
+  statusToPhones(e);
   clearTimeout(e.timer);
-  e.timer = setTimeout(() => check(id), id === activeCam ? FAST_MS : SLOW_MS);
+  e.timer = setTimeout(() => check(id), id === activeCam || remote.watches(id) ? FAST_MS : SLOW_MS);
 }
 
 function syncConnections() {
@@ -97,16 +108,19 @@ function syncConnections() {
 // A held movement button repeats every half second. If that stops (the window froze, closed or lost
 // focus), the camera is told to stop.
 const HELD = new Set(['move', 'zoom', 'focus']);
-function watchHold(e, name, args) {
+const SCREEN = 'screen'; // who holds the button: the window, or the id of a phone
+function watchHold(e, name, args, by) {
   const moving = HELD.has(name) && (args.x || args.y || args.dir);
   if (moving) {
     clearTimeout(e.hold);
+    e.holder = by;
     e.hold = setTimeout(() => { e.hold = null; e.client.stopAll(); }, HOLD_MS);
   } else if (name === 'stopMove' || HELD.has(name)) { clearTimeout(e.hold); e.hold = null; }
 }
 
-async function stopHeld() {
-  await Promise.all([...live.values()].filter((e) => e.hold).map((e) => { clearTimeout(e.hold); e.hold = null; return e.client.stopAll(); }));
+/** Stops what is held in the window, or by everyone. */
+async function stopHeld(everyone) {
+  await Promise.all([...live.values()].filter((e) => e.hold && (everyone === true || e.holder === SCREEN)).map((e) => { clearTimeout(e.hold); e.hold = null; return e.client.stopAll(); }));
 }
 
 // ---- Looking for cameras: when the app opens, every 10 minutes, and when asked ----
@@ -208,9 +222,9 @@ function handle(channel, fn) {
     try { return { ok: true, value: await fn(...args) }; } catch (e) { return { ok: false, error: e.message || 'Something went wrong.', code: e.code, help: e.help }; }
   });
 }
-const changed = (fn) => (...args) => { const value = fn(...args); syncConnections(); toScreen('config', store.view()); return value; };
+const changed = (fn) => (...args) => { const value = fn(...args); syncConnections(); configChanged(); return value; };
 
-handle('start', () => ({ config: store.view(), status: [...live.values()].map((e) => e.status), problem: store.problem, scan, unlocking, update: updates.state() }));
+handle('start', () => ({ config: store.view(), status: [...live.values()].map((e) => e.status), problem: store.problem, scan, unlocking, update: updates.state(), phone: phoneState() }));
 handle('camera:save', changed((input) => store.saveCamera(input)));
 handle('camera:remove', changed((id) => { if (canonCam === id) hideCanon(); store.removeCamera(id); }));
 handle('camera:order', changed((id, dir) => store.moveCamera(id, dir)));
@@ -226,10 +240,11 @@ handle('camera:test', async (address) => {
   } finally { client.close(); }
 });
 handle('camera:find', scanNow);
-handle('camera:send', async (id, name, args = {}) => {
+/** `by` is the window or a phone. */
+async function command(by, id, name, args = {}) {
   const e = live.get(id);
   if (!e) throw new Error('That camera is not in the list.');
-  watchHold(e, name, args);
+  watchHold(e, name, args, by);
   const saving = name === 'savePreset';
   let slot;
   try {
@@ -239,14 +254,84 @@ handle('camera:send', async (id, name, args = {}) => {
   } catch (err) { err.message = explain(id, err); throw err; }
   if (!HELD.has(name)) { clearTimeout(e.timer); e.timer = setTimeout(() => check(id, saving), 200); }
   return slot; // the number of the preset that was saved
-});
-handle('stop-all', stopHeld);
+}
+handle('camera:send', (...args) => command(SCREEN, ...args));
+handle('stop-all', () => stopHeld());
 handle('canon:show', showCanon);
 handle('canon:hide', hideCanon);
 handle('update:restart', async () => { await lastWords(); updates.restart(); });
 handle('update:page', () => shell.openExternal(`${RELEASES}/latest`));
 handle('update:check', () => updates.check(true));
 handle('update:auto', (on) => setAutoUpdate(on === true));
+
+// ---- Phones: a page that this app serves (remote.js). It gets no addresses and no logins. ----
+let speeds = null; // what Slow, Medium and Fast mean, as set in the window
+let phoneError = '';
+let phonePort = null;
+const phoneConfig = () => ({ halls: store.data.halls, cams: store.data.cams.map(({ id, name, hall }) => ({ id, name, hall })), speeds });
+const phoneStatus = ({ status: { id, online, needLogin, state } }) => ({ id, online, needLogin, state });
+/** Only what is new, because a list of presets is long. */
+function statusToPhones(e) {
+  if (!remote.phones.size) { e.told = null; return; }
+  const now = phoneStatus(e), text = JSON.stringify(now);
+  if (text !== e.told) { e.told = text; remote.send('status', now); }
+}
+const pictures = new Pictures({
+  open: (id, take, ended) => live.get(id)?.client.live(take, ended),
+  shrink(jpeg, width) { const image = nativeImage.createFromBuffer(jpeg); return image.isEmpty() ? jpeg : image.resize({ width, quality: 'good' }).toJPEG(75); }
+});
+const remote = new Remote({
+  host: app.commandLine.hasSwitch('unseen') ? '127.0.0.1' : '0.0.0.0', // the app check stays inside this computer
+  start: () => ({ config: phoneConfig(), status: [...live.values()].map(phoneStatus) }),
+  picture: async (id, width, from) => (live.get(id)?.status.online ? pictures.get(id, width, from) : null),
+  calls: {
+    'camera:send': (phone, ...args) => command(phone.id, ...args),
+    'camera:retry': (_phone, id) => check(id, true),
+    'camera:active': (phone, id) => { phone.active = live.has(id) ? id : null; if (phone.active) check(id, true); }
+  },
+  changed: () => toScreen('phone', phoneState())
+});
+
+function phoneNetwork() {
+  const list = UNSEEN ? [{ id: 'test', name: 'Network', address: '127.0.0.1' }] : networks();
+  const { network, key } = settings().phone || {};
+  const now = list.find((n) => n.id === network) || list[0];
+  return { list, now, link: phonePort && now ? `http://${now.address}:${phonePort}/?k=${key}` : null };
+}
+/** The code as one drawing of squares, for a box of `size` by `size`. */
+function qr(text) {
+  const code = qrcode(0, 'M');
+  code.addData(text);
+  code.make();
+  const size = code.getModuleCount(), at = [...Array(size).keys()];
+  return { size, path: at.flatMap((y) => at.filter((x) => code.isDark(y, x)).map((x) => `M${x} ${y}h1v1h-1z`)).join('') };
+}
+function phoneState() {
+  const { list, now, link } = phoneNetwork();
+  return { on: phonePort !== null, error: phoneError, phones: remote.phones.size, networks: list, network: now?.id, qr: link && qr(link) };
+}
+async function startPhones() {
+  const p = settings().phone;
+  phoneError = '';
+  phonePort = null;
+  if (p?.on) try { phonePort = await remote.open(p.key, p.port); } catch (e) { phoneError = e.message; }
+  else await remote.close();
+  // The first port is kept, so that a link saved on a phone goes on working.
+  if (phonePort && !p.port) keepSettings({ phone: { ...p, port: phonePort } });
+  toScreen('phone', phoneState());
+}
+handle('phone:get', phoneState);
+handle('phone:set', async ({ on, network, renew } = {}) => {
+  const p = { ...settings().phone };
+  if (typeof network === 'string') p.network = network;
+  if (typeof on === 'boolean') p.on = on;
+  if (renew || !p.key) p.key = newKey();
+  keepSettings({ phone: p });
+  if (typeof on === 'boolean' || renew) await startPhones();
+  return phoneState();
+});
+handle('phone:copy', () => { const { link } = phoneNetwork(); if (link) clipboard.writeText(link); });
+handle('speeds', (v) => { speeds = v; remote.send('config', phoneConfig()); });
 
 // ---- Backup, and copying the camera list between computers ----
 const LIST_FILES = [{ name: 'PTZ Dashboard file', extensions: ['json'] }];
@@ -282,7 +367,7 @@ async function restoreBackup(password) {
   if (locked) store.restore(data); else store.importText(text);
   chosenFile = null;
   syncConnections();
-  toScreen('config', store.view());
+  configChanged();
   return { cams: store.data.cams.length, view: data?.view || null };
 }
 handle('backup:save', saveBackup);
@@ -290,11 +375,9 @@ handle('backup:choose', chooseBackup);
 handle('backup:restore', restoreBackup);
 
 // ---- New versions ----
-const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function startUpdates() {
-  let auto = true;
-  try { auto = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).autoUpdate !== false; } catch { /* never changed */ }
-  updates = createUpdates({ updater: makeUpdater({ app, net }), version: app.getVersion(), auto, saveAuto: (on) => fs.writeFileSync(settingsFile(), JSON.stringify({ autoUpdate: on })), onChange: (state) => toScreen('update', state) });
+  const auto = settings().autoUpdate !== false;
+  updates = createUpdates({ updater: makeUpdater({ app, net }), version: app.getVersion(), auto, saveAuto: (on) => keepSettings({ autoUpdate: on }), onChange: (state) => toScreen('update', state) });
   if (!UNSEEN) updates.start();
 }
 function setAutoUpdate(on) {
@@ -307,6 +390,8 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
     { label: 'File', submenu: [
+      { label: 'Phone control…', click: () => toScreen('phone-open') },
+      { type: 'separator' },
       { label: 'Back up…', click: () => toScreen('backup-open', 'save') },
       { label: 'Restore a backup or camera list…', click: () => toScreen('backup-open', 'restore') },
       { type: 'separator' },
@@ -357,7 +442,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { hideCanon(); stopHeld(); } });
   win.webContents.on('render-process-gone', () => { stopHeld(); if (!quitting) win.webContents.reload(); });
-  win.on('blur', stopHeld);
+  win.on('blur', () => stopHeld());
   win.on('close', keepWindow);
   win.on('closed', () => { stopHeld(); canonView = null; canonCam = null; win = null; });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -370,6 +455,7 @@ app.whenReady().then(() => {
   startUpdates();
   buildMenu();
   createWindow();
+  startPhones();
   unlockLogins(); // connects the cameras when it is done
   setTimeout(syncConnections, 300); // or without the logins, if that takes longer
   scanNow().catch(() => {});
@@ -378,10 +464,10 @@ app.whenReady().then(() => {
 // A Mac app stays open without a window, unless it was already told to quit.
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || quitting) app.quit(); });
 // Gives a last stop command time to arrive, but never hangs on a camera that is switched off.
-const lastWords = () => Promise.race([Promise.all([stopHeld(), store?.sealing]), new Promise((r) => setTimeout(r, 2000))]);
+const lastWords = () => Promise.race([Promise.all([stopHeld(true), store?.sealing]), new Promise((r) => setTimeout(r, 2000))]);
 app.on('before-quit', (event) => {
   if (quitting) return;
   event.preventDefault();
   quitting = true;
-  lastWords().finally(() => app.quit());
+  lastWords().finally(() => { remote.close(); pictures.drop(); app.quit(); });
 });

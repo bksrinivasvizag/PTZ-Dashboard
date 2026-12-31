@@ -1,0 +1,6 @@
+/* The colors of the app and of the phone page. */
+:root {
+  color-scheme: dark;
+  --ground: #15181b; --panel: #1d2125; --raised: #2f363c; --line: #59636c;
+  --text: #eceef0; --soft: #a9b1b9; --mark: #f5b83d; --on-mark: #1b1505; --mode: #4b555e; --good: #6fd3b0; --bad: #ffb4a3;
+}

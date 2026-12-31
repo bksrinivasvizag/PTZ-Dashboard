@@ -2,6 +2,7 @@
 // Talks to one Canon CR-N camera over its HTTP control interface.
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { readPictures } = require('./pictures');
 
 const BASE = '/-wvhttp-01-/';
 const TIMEOUT_MS = 4000;
@@ -324,6 +325,32 @@ class CameraClient {
   async describe() {
     const info = parseInfo(await this.get('info.cgi?item=s.hardware,c.1.type,c.1.name.utf8'));
     return { model: modelOf(info), name: decodeText(info['c.1.name.utf8'] || '') };
+  }
+
+  /** Opens the live picture and gives each JPEG to `take`, until the function that this returns is called. `ended` tells that the camera stopped. */
+  live(take, ended) {
+    let req, done = false;
+    const end = () => { if (!done) { done = true; req?.destroy(); ended(); } };
+    const open = (again) => {
+      const path = `${BASE}video.cgi?v=${this.state?.video || 'jpg:1280x720'}`;
+      const auth = this.authHeader(path);
+      req = http.get({ host: this.host, port: this.port, path, agent: false, headers: auth ? { Authorization: auth } : {} }, (res) => {
+        if (res.statusCode === 401 && again && this.username) {
+          res.resume();
+          // Any other question renews the login.
+          this.get('info.cgi?item=c.1.type').then(() => { if (!done) open(false); }, end);
+          return;
+        }
+        if (res.statusCode !== 200) return end();
+        readPictures(res, /boundary="?([^";]+)/i.exec(res.headers['content-type'] || '')?.[1] || 'boundary', (jpeg) => { if (!done) take(jpeg); });
+        res.on('close', end);
+        res.on('error', end);
+      });
+      req.setTimeout(TIMEOUT_MS, end);
+      req.on('error', () => { if (!again || !req.res) end(); });
+    };
+    open(true);
+    return () => { done = true; req.destroy(); };
   }
 
   /** Sends one command at a time. A newer one with the same key replaces one still waiting. A stop is sent again until the camera takes it. */

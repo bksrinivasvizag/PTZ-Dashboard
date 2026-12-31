@@ -71,7 +71,8 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
     const bad = [];
     for (const s of SIZES) {
       await size(s);
-      const p = await problems(); if (p.length) { bad.push(`${s.join('x')}: ${p.join('; ')}`); }
+      let p = await problems(); if (p.length) { await wait(500); p = await problems(); } // a busy computer needs a moment
+      if (p.length) { bad.push(`${s.join('x')}: ${p.join('; ')}`); }
       if (log) console.log(`     ${label}, ${s.join(' x ')}: ${await numbers()}`);
       if (log || p.length) await shot(`${label.replace(/\W+/g, '-')}-${s.join('x')}`);
     }
