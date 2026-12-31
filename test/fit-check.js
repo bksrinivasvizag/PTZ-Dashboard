@@ -121,6 +121,11 @@ const NAMES = ['PTZ-1 Center', 'Room-2 Stage 2', 'Room-2 Right', 'Room-2 Student
     const swap = button('Swap presets and movement'); await size(SIZES[1]); await swap.click(); await everySize('swapped', true);
     for (const o of ['wb', 'move']) { await page.locator(`[data-opens=${o}]`).click(); await everySize(`swapped open ${o}`); } await page.keyboard.press('Escape'); await size(SIZES[1]); await swap.click();
   });
+  for (const [name, by] of [['Larger text', 'larger'], ['Smaller text', 'smaller']]) await step(`one camera, ${by} text`, async () => {
+    await size([1250, 1030]); for (let i = 0; i < 4; i++) await button(name).click(); await everySize(`${by} text`, true);
+    for (const o of ['focus', 'shutter', 'wb', 'move', 'zoom']) { await page.locator(`[data-opens=${o}]`).click(); await everySize(`${by} text, open ${o}`); } await page.keyboard.press('Escape');
+    await size([1250, 1030]); const more = () => page.evaluate(() => parseFloat(document.querySelector('.desk').style.getPropertyValue('--more'))); while (await more()) await button(by === 'larger' ? 'Smaller text' : 'Larger text').click();
+  });
   await add(9, halls[1]); await add(12, halls[2]);
   await inNav('All cameras'); await views(12, 'all cameras');
   if (PANEL !== 'hidden') await step('the side list, with 12 halls', async () => {

@@ -304,6 +304,20 @@ const shots = process.argv[2];
     const m = one.log.length; await page.mouse.move(...await box(button('Move down'))); await page.mouse.down(); await until('moves', () => one.motion.tilt < 0); await page.mouse.up(); await until('stopped', () => one.motion.tilt === 0, 1000); assert.ok(one.log.length > m);
     await swap.focus(); await page.keyboard.press('Enter'); assert.ok(await x('Presets') < await x('Movement')); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.ok(await x('Presets') < await x('Movement'), 'the button keeps the focus');
   });
+  await step('A+ and A− change only the text of the controls, and that is kept', async () => {
+    const [plus, minus] = [button('Larger text'), button('Smaller text')];
+    const look = () => page.evaluate(() => { const px = (q) => { const e = document.querySelector(q); return Math.round(parseFloat(getComputedStyle(e).fontSize) * e.currentCSSZoom * 10) / 10; }; const at = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }; return { text: ['.bar small', '.bar b', '.speeds button', '.presets button', '.panel h2'].map(px), rest: ['main .picture', '.controls', '.pad', '.presets button', '.speeds button'].map(at).slice(0, 4).join(), side: px('nav .row') }; });
+    const same = (a, b) => { const [x, y] = [a, b].map((v) => v.rest.split(',').map(Number)); assert.ok(x.every((v, i) => Math.abs(v - y[i]) <= 1), `the boxes and the picture stay: ${a.rest} / ${b.rest}`); };
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1250, 1030)); await wait(300);
+    const usual = await look(); await minus.click(); const less = await look(); await shot('text-smaller');
+    less.text.forEach((v, i) => assert.ok(Math.abs(usual.text[i] - v - 1) < 0.15, JSON.stringify([usual, less]))); same(less, usual); assert.equal(less.side, usual.side);
+    await page.reload(); await openCam('Camera 1'); await panel('Presets').waitFor(); await wait(300); assert.deepEqual((await look()).text, less.text, 'kept after opening again');
+    await plus.click(); assert.deepEqual(await look(), usual); await plus.click(); const more = await look(); assert.ok(more.text[0] > usual.text[0] + 0.8); same(more, usual);
+    for (let i = 0; i < 6 && !(await page.getByText('This is the largest text that fits here.').count()); i++) await plus.click();
+    await page.getByText('This is the largest text that fits here.').waitFor(); const most = await look(); await shot('text-largest'); await minus.click(); assert.ok((await look()).text[0] < most.text[0], 'clicks that could do nothing are not counted'); same(most, usual);
+    for (let i = 0; i < 9 && !(await page.getByText('This is the smallest text here.').count()); i++) await minus.click();
+    await page.getByText('This is the smallest text here.').waitFor(); const least = await look(); assert.ok(Math.min(...least.text) >= 8.9, JSON.stringify(least)); while ((await look()).text[0] < usual.text[0] - 0.5) await plus.click(); assert.deepEqual(await look(), usual);
+  });
   await step('tint and black level', async () => {
     let p = await setting('Tint'); const wb = one.info['c.1.wb'];
     await p.getByRole('slider').fill('4'); await until('tint', () => one.info['c.1.wb.kelvin.cc'] === '4'); await button('Tint down', p).click(); await until('tint 3', () => one.info['c.1.wb.kelvin.cc'] === '3'); assert.match(await settingLine(), /Tint: \+3/);

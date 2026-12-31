@@ -32,9 +32,11 @@ const QUIET_MS = 3000; // the camera moves iris, gain and shutter smoothly, for 
 // each hall there, how they are arranged, the width of the side panel, the sides of presets and movement, and the speeds.
 const VIEW_KEY = 'with-controls';
 const savedView = () => { try { return JSON.parse(localStorage.getItem(VIEW_KEY)) || {}; } catch { return {}; } };
-const VIEW_PARTS = ['size', 'chosen', 'layouts', 'side', 'hidden', 'share', 'moveLeft', 'speeds'];
-const viewOf = ({ size, chosen, layouts, side, hidden, share, moveLeft, speeds }) => ({ on: size === 'desk', chosen, layouts, side, hidden, share, moveLeft, speeds });
-const fromView = (v) => ({ chosen: v.chosen || {}, layouts: v.layouts || {}, side: Number(v.side) || SIDE, hidden: !!v.hidden, share: Number(v.share) || null, moveLeft: !!v.moveLeft, speeds: usualSpeeds(v.speeds), ...(v.on ? { size: 'desk' } : {}) });
+const TEXT_MOST = 4; // px that the text of the controls can be made smaller or larger by hand
+const textSize = (v) => Math.max(-TEXT_MOST, Math.min(TEXT_MOST, Math.round(Number(v)) || 0));
+const VIEW_PARTS = ['size', 'chosen', 'layouts', 'side', 'hidden', 'share', 'text', 'moveLeft', 'speeds'];
+const viewOf = ({ size, chosen, layouts, side, hidden, share, text, moveLeft, speeds }) => ({ on: size === 'desk', chosen, layouts, side, hidden, share, text, moveLeft, speeds });
+const fromView = (v) => ({ chosen: v.chosen || {}, layouts: v.layouts || {}, side: Number(v.side) || SIDE, hidden: !!v.hidden, share: Number(v.share) || null, text: textSize(v.text), moveLeft: !!v.moveLeft, speeds: usualSpeeds(v.speeds), ...(v.on ? { size: 'desk' } : {}) });
 const PASSWORD_LEAST = 8; // also in backup.js
 const camerasText = (n) => `${n} camera${n === 1 ? '' : 's'}`;
 
@@ -202,9 +204,23 @@ function widenPad(box) {
   if (pad) box.style.setProperty('--pad', `${Math.max(PAD_LEAST, Math.min(pad.clientHeight, pad.parentElement.clientWidth - 12 - SPEEDS_LEAST))}px`);
 }
 
+/** Makes the text of the controls `text` px smaller or larger. Nothing else changes: it stops where the smallest text would be under 9 px,
+ * or where a word would no longer fit in its button. Returns what it could do. */
+function setText(box, text) {
+  const controls = box.querySelector('.controls .inner'), smallest = box.querySelector('.bar small');
+  const set = (px) => box.style.setProperty('--more', `${px}px`);
+  if (!controls || !smallest || !text) return;
+  if (text < 0) return set(Math.max(text, Math.min(0, Math.ceil(9 - parseFloat(getComputedStyle(smallest).fontSize) * smallest.currentCSSZoom))));
+  const parts = [...controls.querySelectorAll('.panel, .bar button, .speeds, .speeds button, .line, .between, .choices, .choices button, .name, .value, .pairs, .move-side, .presets button span')];
+  const full = () => parts.filter((e) => e.scrollWidth > e.clientWidth + 1 || (!e.classList.contains('between') && e.scrollHeight > e.clientHeight + 1) || e.offsetHeight > e.parentElement.clientHeight + 1).length;
+  const height = heightOf(controls), before = full();
+  for (let px = text; px >= 0; px--) { set(px); if (heightOf(controls) <= height + 0.5 && full() <= before) return; }
+}
+
 /** Pictures above, controls below. The pictures get at least one full row, or 60% of the height. What they can't use makes the controls larger.
- * `share` is the part of the height that was given to the controls by hand, or null. `bar` is the height of the name under a picture. */
-const layoutDesk = (layout, share, bar = NAME) => (box) => {
+ * `share` is the part of the height that was given to the controls by hand, or null. `text` is how much smaller or larger the text was made by hand.
+ * `bar` is the height of the name under a picture. */
+const layoutDesk = (layout, share, text, bar = NAME) => (box) => {
   const strip = box.querySelector('.strip'), controls = box.querySelector('.controls');
   const n = strip.children.length, w = box.clientWidth, h = box.clientHeight - (box.querySelector('.divide')?.offsetHeight || 0);
   const rows = Math.min(n, Number(layout) || 1);
@@ -212,7 +228,7 @@ const layoutDesk = (layout, share, bar = NAME) => (box) => {
   const full = !Number(layout) ? h : rows * (((w - (across - 1) * GAP) / across) * 9 / 16 + bar) + (rows - 1) * GAP;
   const kept = Math.min(full, h * 0.6);
   const fits = (room) => () => !controls || (heightOf(controls) <= room && notWider(controls));
-  box.style.setProperty('--presets', '0px'); box.style.setProperty('--pad', `${PAD_LEAST}px`);
+  box.style.setProperty('--presets', '0px'); box.style.setProperty('--pad', `${PAD_LEAST}px`); box.style.setProperty('--more', '0px');
   // Not smaller by hand than is easy to read, unless the window is too narrow for that.
   let s = (share && scale(box, '--s', 0.78, 2, fits(h * share))) || scale(box, '--s', 0.4, share ? 0.78 : 1, fits(share ? h * 0.7 : h - kept));
   if (share) morePresets(box, h * share - heightOf(controls), s, 180);
@@ -225,6 +241,7 @@ const layoutDesk = (layout, share, bar = NAME) => (box) => {
   if (s) s = scale(box, '--s', s, Math.max(s, MOST), fits(h - heightOf(strip)));
   morePresets(box, h - heightOf(strip) - heightOf(controls), s || 0.4, 320);
   widenPad(box);
+  setText(box, text);
 };
 
 /** A window on top: smaller when it would not fit. */
@@ -249,7 +266,7 @@ const Choices = ({ label, options, value, pick, disabled, children }) => html`<d
 const Modes = ({ label, options, value, pick, disabled }) => html`<div class="modes" role="group" aria-label=${label}>${options.map(([v, name, brief]) => html`<button type="button" key=${v} aria-label=${name} aria-pressed=${v === value} disabled=${disabled} onClick=${() => pick(v)}>${brief ? html`<span class="long">${name}</span><span class="brief">${brief}</span>` : name}</button>`)}</div>`;
 
 class App extends Component {
-  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, moveLeft: false, layouts: {}, menu: false };
+  state = { ready: false, halls: [], cams: [], status: {}, view: 'grid', hall: null, cam: null, tab: 'controls', size: 'big', speeds: usualSpeeds(), speed: { move: 1, zoom: 1 }, open: null, editing: false, dialog: null, toast: '', picks: {}, preset: {}, nonce: {}, canonFailed: false, from: null, chosen: {}, scan: { running: false, at: null, found: [] }, drag: null, over: null, unlocking: false, update: { status: 'idle' }, side: SIDE, hidden: false, share: null, text: 0, moveLeft: false, layouts: {}, menu: false };
   active = null;
 
   async componentDidMount() {
@@ -741,7 +758,7 @@ class App extends Component {
     const n = cams.length;
     const layout = s.layouts[s.hall] || 'auto';
     const name = (x) => (x.hall === s.hall ? x.name : `${s.halls.find((h) => h.id === x.hall)?.name}, ${x.name}`);
-    return html`<${Fit} cls="desk" layout=${layoutDesk(layout, s.share)} content=${`${n} ${cam.id} ${!!c} ${layout} ${s.share} ${s.open} ${c?.presets.length}`}>
+    return html`<${Fit} cls="desk" layout=${layoutDesk(layout, s.share, s.text)} content=${`${n} ${cam.id} ${!!c} ${layout} ${s.share} ${s.text} ${s.open} ${c?.presets.length}`}>
       <div class="strip">${cams.map((x) => {
         const on = x.id === cam.id;
         const inside = this.picture(x, '');
@@ -763,7 +780,7 @@ class App extends Component {
     return html`<header><button type="button" class="outline" onClick=${() => this.openHall(back?.id || 'all')}>← ${back?.name || 'All cameras'}</button><h1>${cam.name}</h1><span class="soft num about">${[cam.model, cam.address].filter(Boolean).join(', ')}</span>
         <${Modes} label="Camera screen" value=${s.tab} options=${[['controls', 'Controls'], ['canon', 'All settings', 'Settings']]} pick=${(tab) => { ptz.call('stop-all'); this.setState({ tab, canonFailed: false }); }} />${(!off || s.tab === 'canon') && html`<button type="button" class="outline" onClick=${() => this.editCamera(cam.id)}>Edit camera</button>`}</header>
       ${s.tab === 'canon' ? html`<div class="canon" ref=${(el) => { this.canonBox = el; }}><div class="message">${s.canonFailed ? html`<strong>Canon’s page did not open</strong><button type="button" class="outline" onClick=${() => this.setState({ canonFailed: false })}>Try again</button>` : html`<span class="soft">Opening Canon’s page…</span>`}</div></div>`
-      : html`<${Fit} cls="desk" key=${cam.id} layout=${layoutDesk('1', s.share, 0)} content=${`${!!c} ${s.unlocking} ${s.share} ${s.open} ${c?.presets.length}`}>
+      : html`<${Fit} cls="desk" key=${cam.id} layout=${layoutDesk('1', s.share, s.text, 0)} content=${`${!!c} ${s.unlocking} ${s.share} ${s.text} ${s.open} ${c?.presets.length}`}>
         <div class="strip"><div class="lone"><div class="picture" key=${cam.id}>${this.picture(cam, `Live picture from ${cam.name}`)}
           ${!off && html`<button type="button" class="corner" onClick=${() => this.setState({ nonce: { ...s.nonce, [cam.id]: (s.nonce[cam.id] || 0) + 1 } })}>Restart picture</button>`}</div></div></div>
         ${c && this.controls(cam, cam.name, c, off)}
@@ -789,10 +806,21 @@ class App extends Component {
     </div></div>`;
   }
 
-  /** Between presets and movement: a click swaps their sides. The button is put in its place again by that, so it needs the focus back. */
+  /** From the size that is on screen now. In a small window that can be less than was asked for in a large one. */
+  changeText(by) {
+    const now = () => parseFloat(document.querySelector('.desk').style.getPropertyValue('--more')) || 0;
+    const from = now(), before = this.state.text;
+    this.setState({ text: textSize(from + by) }, () => {
+      if (now() !== from) return;
+      this.setState({ text: before });
+      this.say(by < 0 ? 'This is the smallest text here.' : 'This is the largest text that fits here.');
+    });
+  }
+  /** Between presets and movement: the size of the text, and a button that swaps their sides. That puts the button in its place again, so it needs the focus back. */
   swapper() {
     const swap = (e) => { const button = e.currentTarget; this.setState((s) => ({ moveLeft: !s.moveLeft }), () => button.focus()); };
-    return html`<div class="swap" key="swap"><button type="button" aria-label="Swap presets and movement" title="Swap the sides of Presets and Movement" onClick=${swap}><${Icon} path=${SWAP} /></button></div>`;
+    const text = (name, by) => html`<button type="button" aria-label=${name} title=${name} onClick=${() => this.changeText(by)}><svg class="letter" viewBox="0 0 12 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${`M2 10 L6 1 L10 10 M3.6 7 H8.4 M2.8 17 H9.2${by > 0 ? ' M6 13.8 V20.2' : ''}`} /></svg></button>`;
+    return html`<div class="swap" key="swap"><div class="tools">${text('Larger text', 1)}<button type="button" aria-label="Swap presets and movement" title="Swap the sides of Presets and Movement" onClick=${swap}><${Icon} path=${SWAP} /></button>${text('Smaller text', -1)}</div></div>`;
   }
 
   movement(id, c, off) {

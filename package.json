@@ -1,7 +1,7 @@
 {
   "name": "ptz-dashboard",
   "productName": "PTZ Dashboard",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "View and control Canon PTZ cameras, grouped by hall",
   "author": "PTZ Dashboard",
   "private": true,
